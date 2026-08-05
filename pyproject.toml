@@ -54,6 +54,7 @@ python_files = ["test_*.py", "*_test.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]
 addopts = "--strict-markers -ra"
+pythonpath = ["src"]
 markers = [
     "unit: fast unit tests for a single component (default)",
     "integration: tests that exercise multiple components together",

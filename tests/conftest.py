@@ -36,6 +36,29 @@ def vector_results() -> dict[str, dict[str, int | str | None]]:
     return VECTOR_RESULTS
 
 
+def _count_vector_files_by_outcome(
+    results: dict[str, dict[str, int | str | None]],
+) -> dict[str, int]:
+    """Aggregate per-file outcomes: passed / not implemented (skipped) / failed.
+
+    A file counts as "failed" if any of its cases produced a real register/RAM
+    mismatch (``failed`` > 0); as "not implemented" if every case hit an
+    unimplemented opcode; otherwise as "passed".  This mirrors
+    ``tests/test_z80.py::_classify_vector_outcome``.
+    """
+    counts = {"passed": 0, "not_implemented": 0, "failed": 0}
+    for stats in results.values():
+        failed = int(stats.get("failed", 0) or 0)
+        not_implemented = int(stats.get("not_implemented", 0) or 0)
+        if failed:
+            counts["failed"] += 1
+        elif not_implemented:
+            counts["not_implemented"] += 1
+        else:
+            counts["passed"] += 1
+    return counts
+
+
 def pytest_terminal_summary(terminalreporter, exitstatus, config) -> None:
     """Print per-opcode pass/fail counts collected during the session."""
     if not VECTOR_RESULTS:
@@ -57,4 +80,10 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config) -> None:
     terminalreporter.write_line(
         f"TOTAL: {totals['passed']} passed, {totals['failed']} failed, "
         f"{totals['not_implemented']} not implemented / {totals['total']} cases"
+    )
+    file_outcomes = _count_vector_files_by_outcome(VECTOR_RESULTS)
+    terminalreporter.write_line(
+        f"FILES: {file_outcomes['passed']} passed, "
+        f"{file_outcomes['not_implemented']} not implemented (skipped), "
+        f"{file_outcomes['failed']} failed"
     )

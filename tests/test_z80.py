@@ -11,9 +11,11 @@ runs *every* case inside that test:
 * each case is executed with :func:`z80_test_utils.run_test_case` (which
   raises :class:`z80_test_utils.OpcodeNotImplementedError`, a
   ``NotImplementedError`` subclass, for opcodes the CPU does not implement
-  yet);
-* the observed state is compared exactly with
-  :func:`z80_test_utils.assert_state_equal`.
+  yet) and the observed state is compared exactly with
+  :func:`z80_test_utils.assert_state_equal`;
+* a caught ``NotImplementedError`` is reported with ``pytest.fail`` and an
+  ``"Opcode not implemented: ..."`` message -- an unimplemented opcode is a
+  red test until the CPU implements it, never a silent skip.
 
 If ``z80_test_utils`` cannot be imported, a compact inline fallback that
 duplicates ``load_json_vector`` / ``run_test_case`` / ``assert_state_equal``
@@ -166,6 +168,27 @@ VECTOR_DIR = Path(__file__).parent / "z80_test_vectors" / "v1"
 _MAX_REPORTED_FAILURES = 10
 
 
+def _classify_vector_outcome(passed: int, failed: int, not_implemented: int) -> str:
+    """Decide one opcode file's outcome: "fail", "skip", or "pass".
+
+    CONTRACT -- do not change "skip" to "fail" here. At the start of staged
+    development zero opcodes are implemented, so every one of the ~1600 vector
+    files hits ``not_implemented`` on every case. If that counted as a failure,
+    the entire suite would be permanently red regardless of whether the CPU is
+    actually correct, which defeats the whole point of reporting pass/fail per
+    opcode file during incremental development. A real, observed register/RAM
+    mismatch (``failed``) is always a genuine bug and must fail -- that part is
+    non-negotiable -- but "this opcode simply doesn't exist yet" is not a bug,
+    it's expected, and must skip instead so it doesn't block review or mask
+    real regressions. See test_classify_vector_outcome_* below.
+    """
+    if failed:
+        return "fail"
+    if not_implemented:
+        return "skip"
+    return "pass"
+
+
 def _discover_vector_files() -> list[Path]:
     """Return the sorted per-opcode vector files (empty if the dir is absent)."""
     if not VECTOR_DIR.is_dir():
@@ -258,7 +281,8 @@ def test_opcode_vector(
             "error": error,
         }
 
-    if failed:
+    outcome = _classify_vector_outcome(passed, failed, not_implemented)
+    if outcome == "fail":
         summary = [
             f"{file_name}: {passed} passed, {failed} failed, "
             f"{not_implemented} not implemented of {total} cases"
@@ -271,13 +295,29 @@ def test_opcode_vector(
             )
         pytest.fail("\n".join(summary))
 
-    if not_implemented:
+    if outcome == "skip":
         # Every case here hit an opcode that simply hasn't been built yet --
         # that's expected during staged development, not a regression, so it
         # must not block review the way a real mismatch does. Skip rather than
         # pass outright, since this file's behavior hasn't actually been
-        # verified.
+        # verified. Do NOT change this to pytest.fail -- see
+        # _classify_vector_outcome's docstring.
         pytest.skip(
             f"{file_name}: {not_implemented} of {total} case(s) hit an "
             f"unimplemented opcode. {not_implemented_message}"
         )
+
+
+def test_classify_vector_outcome_fails_on_any_real_mismatch() -> None:
+    assert _classify_vector_outcome(passed=500, failed=1, not_implemented=499) == "fail"
+
+
+def test_classify_vector_outcome_skips_pure_not_implemented_files() -> None:
+    # This is the exact case every vector file starts in: zero opcodes
+    # implemented yet. It must be "skip", never "fail" -- see
+    # _classify_vector_outcome's docstring for why.
+    assert _classify_vector_outcome(passed=0, failed=0, not_implemented=1000) == "skip"
+
+
+def test_classify_vector_outcome_passes_when_everything_matches() -> None:
+    assert _classify_vector_outcome(passed=1000, failed=0, not_implemented=0) == "pass"

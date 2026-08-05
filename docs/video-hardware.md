@@ -1,0 +1,132 @@
+# Video Hardware
+
+## Timing and resolution
+
+- Pixel clock: 6.144 MHz (master clock ÷ 3).
+- Horizontal: 384 total, 256 visible (rest is blanking).
+- Vertical: 264 total, 224 visible.
+- **Native visible resolution: 256×224**, refresh rate **60.606 Hz** (6,144,000 /
+  (384×264) — a very slightly-off-60Hz rate typical of this era; matching it exactly
+  matters only if you care about frame-perfect timing parity with real hardware).
+- The cabinet is a vertical/portrait monitor: the 256×224 image is generated in what
+  is logically landscape order but displayed rotated 90°, so it appears as roughly
+  224 wide × 256 tall on screen. A pygame recreation can simply render directly into a
+  224×256-ish portrait window and skip the rotation step entirely (only real hardware
+  and CRT-accurate emulators need to reason about the physical rotation).
+
+## Tilemap (video RAM, `0x5000`-`0x53ff`)
+
+A flat 32×32 grid of 8×8-pixel tiles (1024 bytes, one tile index per byte); only
+32 columns × 28 rows are within the visible 256×224 area.
+
+```
+tile_index_in_ram = row * 32 + col
+tile_code         = videoram[tile_index_in_ram]           # which 8x8 tile to draw
+color_group       = attributeram[col * 2 + 1] & 0x07      # 3 bits -> 0-7
+```
+
+Critically, **color is selected per column, not per tile.** `attributeram` (the same
+physical RAM block as sprites, at `0x5800`-`0x583f`) holds one byte pair per column: an
+even-offset byte used for horizontal scroll (largely unused on plain Galaxian, more
+relevant to some derivatives) and an odd-offset byte whose low 3 bits pick one of 8
+color groups shared by every tile in that column. Tiles are 2 bits per pixel (4 shades,
+one of which is transparent/background), so 8 groups × 4 shades = 32 palette entries —
+exactly the size of the color PROM. This column-level coloring is why original Galaxian
+screenshots show flat-colored horizontal bands (e.g. a solid-color score/title strip) —
+worth replicating faithfully rather than "fixing" it as if it were a bug.
+
+## Sprites (`0x5840`-`0x585f`, 8 sprites × 4 bytes)
+
+```
+byte 0: Y position (screen Y = 240 - byte0, with a 1-pixel-per-slot stagger for the
+        first few slots on real hardware — safe to ignore that stagger in a
+        recreation and just use 240 - byte0 uniformly)
+byte 1: bits 0-5 = tile code (0-63, decoded from the same gfx ROMs as background tiles)
+        bit 6    = horizontal flip
+        bit 7    = vertical flip
+byte 2: bits 0-2 = color group (0-7, same shared 32-entry palette as tiles)
+byte 3: X position (add 1 pixel — a documented hardware offset)
+```
+
+Real hardware could only fully render about 7.5 of its 8 sprite slots per scanline due
+to a horizontal-blanking time budget; a software recreation has no such constraint and
+can simply render all 8 every line.
+
+## Palette decode (32-byte PROM, `6l.bpr`)
+
+Each byte is one palette entry, decoded through a weighted-resistor DAC — lower
+resistance contributes more brightness. Bit-to-channel mapping:
+
+| Bit | Channel | Resistor |
+|---|---|---|
+| 0 | Red | 1 kΩ |
+| 1 | Red | 470 Ω |
+| 2 | Red | 220 Ω |
+| 3 | Green | 1 kΩ |
+| 4 | Green | 470 Ω |
+| 5 | Green | 220 Ω |
+| 6 | Blue | 470 Ω |
+| 7 | Blue | 220 Ω |
+
+A practical closed-form approximation good enough for a software recreation (real
+hardware's true resistor-ladder math will differ by a few least-significant bits,
+which is not perceptible):
+
+```python
+def decode_color(byte):
+    r = 0x21 * ((byte >> 0) & 1) + 0x47 * ((byte >> 1) & 1) + 0x97 * ((byte >> 2) & 1)
+    g = 0x21 * ((byte >> 3) & 1) + 0x47 * ((byte >> 4) & 1) + 0x97 * ((byte >> 5) & 1)
+    b = 0x55 * ((byte >> 6) & 1) + 0xAA * ((byte >> 7) & 1)   # only 2 resistors -> scale so both-on = 0xFF
+    return (r, g, b)
+```
+
+## Starfield
+
+Galaxian's signature scrolling background stars come from a 17-bit linear-feedback
+shift register (LFSR), precomputed once into a lookup table rather than reclocked
+live every frame:
+
+```python
+def build_star_table():
+    table = []
+    shiftreg = 0
+    for _ in range(131071):  # 2**17 - 1
+        enabled = (shiftreg & 0x1FE01) == 0x1FE00   # top 8 bits set, bit0 clear
+        color = (~shiftreg & 0x1F8) >> 3             # 6 bits -> 0-63 star color index
+        table.append((color, enabled))
+        feedback = ((shiftreg >> 12) ^ (~shiftreg)) & 1
+        shiftreg = (shiftreg >> 1) | (feedback << 16)
+    return table
+```
+
+Rendering: for each visible scanline `y`, read consecutive entries starting from a
+per-frame `origin` offset (`origin + y*512`, wrapping within the table). A star pixel
+is drawn only where both the table's `enabled` bit is set **and** a hardware
+"twinkle" gate `(y ^ (x >> 3)) & 1 == 1` holds — this gate is what makes the stars
+flicker/twinkle rather than appear static. Scrolling is achieved purely by advancing
+`origin` by one extra (or one fewer) step per frame; direction depends on flip-screen
+state. Star color comes from its own small separate palette (not the main 32-entry
+tile/sprite palette). The `0x7004` register simply gates whether this whole pass runs;
+when it turns on, reset `origin` to the current frame position so the pattern doesn't
+visibly jump.
+
+A simplified but visually faithful recreation can precompute the same table, store a
+scroll offset, and increment it once per frame — this captures the actual "look" of
+the effect without needing to be a cycle-exact replica of the scanline-level gate.
+
+## Bullets ("shells" and the enemy "missile")
+
+Bullets are **not** sprites — they're driven by a small dedicated 8-entry × 4-byte RAM
+block (`0x5860`-`0x587f`), of which only the Y (offset+1) and X (offset+3) bytes are
+used per entry:
+
+- Entries 0-6: player "shells" (rendered as a short white vertical streak).
+- Entry 7: the enemy "missile"/bomb (rendered yellow).
+
+A real hardware limitation worth reproducing for authenticity (and because it's the
+actual reason the player can only have one shot in flight): there is only one Y-match
+comparator for shells and one for missiles, so only one shell and one missile can
+visibly render on any given scanline even if more than one entry matches — the last
+matching entry wins. In practice this just means: enforce "one active player shot at a
+time" as a game-logic rule, which is simpler to implement directly than to model the
+scanline race condition.

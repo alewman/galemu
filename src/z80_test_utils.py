@@ -409,6 +409,27 @@ def _main() -> None:
                 "skeleton has no opcodes implemented"
             )
 
+        # Happy path: temporarily substitute a NOP implementation for the
+        # skeleton's decode_and_execute and confirm run_test_case reproduces
+        # the embedded sample's expected final state end-to-end (the sample is
+        # a NOP case, so final differs from initial only in pc and r).
+        real_decode = VectorCPU.decode_and_execute
+
+        def fake_nop_decode(self: VectorCPU) -> int:
+            self.pc = (self.pc + 1) & 0xFFFF
+            self._inc_r()
+            self._update_q(False)
+            return 4
+
+        VectorCPU.decode_and_execute = fake_nop_decode
+        try:
+            actual = run_test_case(case)
+        finally:
+            VectorCPU.decode_and_execute = real_decode
+        assert_state_equal(case["final"], actual)
+        assert actual["pc"] == case["final"]["pc"], actual["pc"]
+        assert actual["r"] == case["final"]["r"], actual["r"]
+
         assert_state_equal(case["final"], case["final"])
 
         broken = dict(case["final"])

@@ -374,6 +374,35 @@ class Z80CPU(ABC):
         """The 16-bit DE register pair."""
         return (self.d << 8) | self.e
 
+    def _read_pair(self, index: int) -> int:
+        """Read a 16-bit register pair selected by a 2-bit opcode field.
+
+        Field values 0-3 select BC/DE/HL/SP, matching the standard Z80
+        ``dd``/``ss`` encoding used by ADD HL,rr / INC rr / DEC rr / etc.
+        """
+        if index == 0:
+            return self._bc()
+        if index == 1:
+            return self._de()
+        if index == 2:
+            return self._hl()
+        return self.sp
+
+    def _write_pair(self, index: int, value: int) -> None:
+        """Write a 16-bit register pair selected by a 2-bit opcode field."""
+        value &= 0xFFFF
+        if index == 0:
+            self.b = (value >> 8) & 0xFF
+            self.c = value & 0xFF
+        elif index == 1:
+            self.d = (value >> 8) & 0xFF
+            self.e = value & 0xFF
+        elif index == 2:
+            self.h = (value >> 8) & 0xFF
+            self.l = value & 0xFF
+        else:
+            self.sp = value
+
     def _read_reg(self, index: int) -> int:
         """Read an 8-bit register selected by a 3-bit opcode field.
 
@@ -627,6 +656,90 @@ class Z80CPU(ABC):
         return 4
 
     # ------------------------------------------------------------------
+    # 16-bit arithmetic group (0x03/0x09/0x0B/... and ED 0x42-0x7A)
+    # ------------------------------------------------------------------
+    # ADD HL,rr only touches H/N/C (S/Z/PV unaffected); ADC/SBC HL,rr are
+    # full 16-bit operations affecting every flag, mirroring the
+    # SingleStepTests/z80 generator's 8-bit ADD/SUB formulas widened to 16
+    # bits (bit 15 replaces bit 7, bit 12 replaces bit 4 for half-carry).
+    # X/Y come from the high byte of the 16-bit result. All three set
+    # WZ <- HL + 1 (the same MEMPTR side effect the oracle models for every
+    # "HL as destination" 16-bit arithmetic op); INC/DEC rr affect no flags.
+
+    def _op_add_hl_rr(self, opcode: int) -> int:
+        """ADD HL,rr (0x09/0x19/0x29/0x39): H/N/C only; S/Z/PV unaffected."""
+        pair_index = (opcode >> 4) & 0x03
+        hl = self._hl()
+        value = self._read_pair(pair_index)
+        self.wz = (hl + 1) & 0xFFFF
+        result = hl + value
+        self.f.c = 1 if result > 0xFFFF else 0
+        result &= 0xFFFF
+        self.f.n = 0
+        self.f.h = ((hl ^ value ^ result) & 0x1000) >> 12
+        self.f.set_xy((result >> 8) & 0xFF)
+        self.h = (result >> 8) & 0xFF
+        self.l = result & 0xFF
+        self._update_q(True)
+        return 11
+
+    def _op_adc_hl_rr(self, opcode: int) -> int:
+        """ADC HL,rr (ED 0x4A/0x5A/0x6A/0x7A): full 16-bit add with carry."""
+        pair_index = (opcode >> 4) & 0x03
+        hl = self._hl()
+        value = self._read_pair(pair_index)
+        carry = self.f.c
+        self.wz = (hl + 1) & 0xFFFF
+        result = hl + value + carry
+        self.f.c = 1 if result > 0xFFFF else 0
+        result &= 0xFFFF
+        self.f.n = 0
+        self.f.h = ((hl ^ value ^ result) & 0x1000) >> 12
+        self.f.pv = ((((hl ^ value) ^ 0xFFFF) & (hl ^ result)) & 0x8000) >> 15
+        self.f.s = (result >> 15) & 1
+        self.f.z = 1 if result == 0 else 0
+        self.f.set_xy((result >> 8) & 0xFF)
+        self.h = (result >> 8) & 0xFF
+        self.l = result & 0xFF
+        self._update_q(True)
+        return 15
+
+    def _op_sbc_hl_rr(self, opcode: int) -> int:
+        """SBC HL,rr (ED 0x42/0x52/0x62/0x72): full 16-bit subtract with carry."""
+        pair_index = (opcode >> 4) & 0x03
+        hl = self._hl()
+        value = self._read_pair(pair_index)
+        carry = self.f.c
+        self.wz = (hl + 1) & 0xFFFF
+        result = hl - value - carry
+        self.f.c = 1 if result < 0 else 0
+        result &= 0xFFFF
+        self.f.n = 1
+        self.f.h = ((hl ^ value ^ result) & 0x1000) >> 12
+        self.f.pv = (((hl ^ value) & (hl ^ result)) & 0x8000) >> 15
+        self.f.s = (result >> 15) & 1
+        self.f.z = 1 if result == 0 else 0
+        self.f.set_xy((result >> 8) & 0xFF)
+        self.h = (result >> 8) & 0xFF
+        self.l = result & 0xFF
+        self._update_q(True)
+        return 15
+
+    def _op_inc_rr(self, opcode: int) -> int:
+        """INC rr (0x03/0x13/0x23/0x33): no flags affected."""
+        pair_index = (opcode >> 4) & 0x03
+        self._write_pair(pair_index, (self._read_pair(pair_index) + 1) & 0xFFFF)
+        self._update_q(False)
+        return 6
+
+    def _op_dec_rr(self, opcode: int) -> int:
+        """DEC rr (0x0B/0x1B/0x2B/0x3B): no flags affected."""
+        pair_index = (opcode >> 4) & 0x03
+        self._write_pair(pair_index, (self._read_pair(pair_index) - 1) & 0xFFFF)
+        self._update_q(False)
+        return 6
+
+    # ------------------------------------------------------------------
     # Rotate and shift group (CB 0x00-0x3F and ED 0x67/0x6F)
     # ------------------------------------------------------------------
     # The flag semantics mirror the SingleStepTests/z80 generator exactly
@@ -752,13 +865,118 @@ class Z80CPU(ABC):
         self._update_q(True)
         return 8
 
+    def _op_rlca(self) -> int:
+        """RLCA (0x07): rotate A left circularly; S/Z/PV unaffected."""
+        self.a = ((self.a << 1) | (self.a >> 7)) & 0xFF
+        self.f.c = self.a & 1
+        self.f.n = 0
+        self.f.h = 0
+        self.f.set_xy(self.a)
+        self._update_q(True)
+        return 4
+
+    def _op_rrca(self) -> int:
+        """RRCA (0x0F): rotate A right circularly; S/Z/PV unaffected."""
+        self.f.c = self.a & 1
+        self.a = ((self.a >> 1) | (self.a << 7)) & 0xFF
+        self.f.n = 0
+        self.f.h = 0
+        self.f.set_xy(self.a)
+        self._update_q(True)
+        return 4
+
+    def _op_rla(self) -> int:
+        """RLA (0x17): rotate A left through carry; S/Z/PV unaffected."""
+        carry_in = self.f.c
+        self.f.c = (self.a >> 7) & 1
+        self.a = ((self.a << 1) | carry_in) & 0xFF
+        self.f.n = 0
+        self.f.h = 0
+        self.f.set_xy(self.a)
+        self._update_q(True)
+        return 4
+
+    def _op_rra(self) -> int:
+        """RRA (0x1F): rotate A right through carry; S/Z/PV unaffected."""
+        carry_in = self.f.c
+        self.f.c = self.a & 1
+        self.a = ((self.a >> 1) | (carry_in << 7)) & 0xFF
+        self.f.n = 0
+        self.f.h = 0
+        self.f.set_xy(self.a)
+        self._update_q(True)
+        return 4
+
+    # ------------------------------------------------------------------
+    # Bit test/reset/set group (CB 0x40-0xFF)
+    # ------------------------------------------------------------------
+    # BIT sets Z/PV to "tested bit is 0", S to the tested bit only when
+    # n==7, H=1, N=0, C preserved. X/Y come from the tested register's own
+    # value for the register form, but from the HIGH BYTE OF WZ (not the
+    # tested byte) for the (HL) form -- the documented MEMPTR quirk (see
+    # docs/z80-undocumented-behavior.md). RES/SET affect no flags at all.
+
+    def _op_bit(self, sub_opcode: int) -> int:
+        """BIT n,r | n,(HL) (CB 0x40-0x7F)."""
+        bit_index = (sub_opcode >> 3) & 0x07
+        src = sub_opcode & 0x07
+        if src == 6:
+            value = self.read_byte(self._hl())
+            xy_source = (self.wz >> 8) & 0xFF
+            t_states = 12
+        else:
+            value = self._read_reg(src)
+            xy_source = value
+            t_states = 8
+        bit_set = (value >> bit_index) & 1
+        self.f.n = 0
+        self.f.h = 1
+        self.f.z = 0 if bit_set else 1
+        self.f.pv = self.f.z
+        self.f.s = 1 if (bit_index == 7 and bit_set) else 0
+        self.f.set_xy(xy_source)
+        self._update_q(True)
+        return t_states
+
+    def _op_res(self, sub_opcode: int) -> int:
+        """RES n,r | n,(HL) (CB 0x80-0xBF): clear bit n; no flags affected."""
+        bit_index = (sub_opcode >> 3) & 0x07
+        dest = sub_opcode & 0x07
+        mask = ~(1 << bit_index) & 0xFF
+        if dest == 6:
+            addr = self._hl()
+            self.write_byte(addr, self.read_byte(addr) & mask)
+            t_states = 15
+        else:
+            self._write_reg(dest, self._read_reg(dest) & mask)
+            t_states = 8
+        self._update_q(False)
+        return t_states
+
+    def _op_set(self, sub_opcode: int) -> int:
+        """SET n,r | n,(HL) (CB 0xC0-0xFF): set bit n; no flags affected."""
+        bit_index = (sub_opcode >> 3) & 0x07
+        dest = sub_opcode & 0x07
+        mask = 1 << bit_index
+        if dest == 6:
+            addr = self._hl()
+            self.write_byte(addr, self.read_byte(addr) | mask)
+            t_states = 15
+        else:
+            self._write_reg(dest, self._read_reg(dest) | mask)
+            t_states = 8
+        self._update_q(False)
+        return t_states
+
     def _execute_cb(self, sub_opcode: int) -> int:
-        """Dispatch one CB-prefixed opcode (rotate/shift group 0x00-0x3F)."""
+        """Dispatch one CB-prefixed opcode (rotate/shift, bit test/reset/set groups)."""
         if sub_opcode <= 0x3F:
             return self._op_rot(sub_opcode)
-        raise NotImplementedError(
-            f"unhandled CB opcode 0x{sub_opcode:02X} at PC 0x{(self.pc - 2) & 0xFFFF:04X}"
-        )
+        if sub_opcode <= 0x7F:
+            return self._op_bit(sub_opcode)
+        if sub_opcode <= 0xBF:
+            return self._op_res(sub_opcode)
+        return self._op_set(sub_opcode)
 
     def _execute_main(self, opcode: int) -> int:
         """Dispatch one non-prefixed opcode (8-bit load and ALU groups)."""
@@ -794,6 +1012,20 @@ class Z80CPU(ABC):
             return self._op_dec_hl()
         if opcode == 0x27:
             return self._op_daa()
+        if opcode == 0x07:
+            return self._op_rlca()
+        if opcode == 0x0F:
+            return self._op_rrca()
+        if opcode == 0x17:
+            return self._op_rla()
+        if opcode == 0x1F:
+            return self._op_rra()
+        if opcode in (0x09, 0x19, 0x29, 0x39):
+            return self._op_add_hl_rr(opcode)
+        if opcode in (0x03, 0x13, 0x23, 0x33):
+            return self._op_inc_rr(opcode)
+        if opcode in (0x0B, 0x1B, 0x2B, 0x3B):
+            return self._op_dec_rr(opcode)
         if opcode in (0x18, 0x20, 0x28, 0x30, 0x38):
             return self._op_jr(opcode)
         if opcode in (0xC0, 0xC8, 0xD0, 0xD8, 0xE0, 0xE8, 0xF0, 0xF8):
@@ -834,6 +1066,10 @@ class Z80CPU(ABC):
             return self._op_rrd()
         if opcode == 0x6F:
             return self._op_rld()
+        if opcode in (0x4A, 0x5A, 0x6A, 0x7A):
+            return self._op_adc_hl_rr(opcode)
+        if opcode in (0x42, 0x52, 0x62, 0x72):
+            return self._op_sbc_hl_rr(opcode)
         if opcode == 0xA0:
             return self._op_ldi()
         if opcode == 0xA1:

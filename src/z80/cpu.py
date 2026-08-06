@@ -8,7 +8,16 @@ memory-bus abstract interface, and the opcode handlers.  The 8-bit load group
 is implemented (LD r,r', LD r,n, LD r,(HL), LD (HL),r, LD A,(BC)/(DE)/(nn),
 LD (BC)/(DE)/(nn),A, and the ED-prefixed LD A,I / LD A,R / LD I,A / LD R,A)
 as is the 8-bit arithmetic and logic group (ADD/ADC/SUB/SBC/AND/OR/XOR/CP
-with register, immediate and (HL) operands, INC/DEC r, INC/DEC (HL) and DAA);
+with register, immediate and (HL) operands, INC/DEC r, INC/DEC (HL) and DAA),
+together with the CB-prefixed rotate/shift group (RLC/RRC/RL/RR/SLA/SRA/SLL/
+SRL on any register or (HL)), the ED-prefixed RLD/RRD, the exchange group
+(EX DE,HL, EX AF,AF', EXX and EX (SP),HL), and the ED-prefixed block
+transfer/search group (LDI, LDD, LDIR, LDDR, CPI, CPD, CPIR, CPDR), the
+input/output group (IN A,(n), OUT (n),A, IN r,(C), IN (C), OUT (C),r,
+OUT (C),0, INI, IND, INIR, INDR, OUTI, OUTD, OTIR, OTDR), and the
+jump/call/return/restart group (JP nn, JP cc,nn, JP (HL), JR e, JR cc,e,
+CALL nn, CALL cc,nn, RET, RET cc, RETI, RETN, RST p, with RETI/RETN
+restoring IFF1 from IFF2);
 all other opcodes raise ``NotImplementedError`` until later tasks.
 
 Public interface
@@ -21,10 +30,14 @@ Public interface
       state ``iff1``, ``iff2``, ``im``, and the undocumented ``q`` flag.
     * ``read_byte(addr)`` / ``write_byte(addr, value)`` -- abstract memory
       bus hooks that subclasses must implement.
+    * ``read_port(addr)`` / ``write_port(addr, value)`` -- abstract I/O port
+      bus hooks that subclasses must implement (the input/output group reads
+      and writes ports exclusively through these).
     * ``decode_and_execute()`` -- fetches the opcode at ``pc``, advances
       ``pc``, dispatches it, and returns the T-state count.  Handles the
-      8-bit load and ALU groups; raises ``NotImplementedError`` for opcodes
-      that are not implemented yet.
+      8-bit load, ALU, CB rotate/shift, ED RLD/RRD, exchange, block
+      transfer/search and input/output groups; raises ``NotImplementedError``
+      for opcodes that are not implemented yet.
 
 ``Flags``
     The F register as an object: documented flags ``s``, ``z``, ``h``,
@@ -207,6 +220,10 @@ class Z80CPU(ABC):
         # undocumented flag behaviour.
         self.q = 0
 
+        #: Last byte transferred by a block I/O step; the repeated block I/O
+        #: instructions read it back for the post-repeat flag adjustment.
+        self._io_data = 0
+
     @abstractmethod
     def read_byte(self, addr: int) -> int:
         """Read one byte (0-255) from the 16-bit address space.
@@ -218,6 +235,22 @@ class Z80CPU(ABC):
     @abstractmethod
     def write_byte(self, addr: int, value: int) -> None:
         """Write one byte (0-255) to the 16-bit address space.
+
+        ``addr`` is a 16-bit value (0-65535); ``value`` is masked to 8 bits
+        by the subclass before storage.
+        """
+
+    @abstractmethod
+    def read_port(self, addr: int) -> int:
+        """Read one byte (0-255) from the 16-bit I/O port address space.
+
+        ``addr`` is a 16-bit value (0-65535); subclasses are responsible for
+        any port decoding/mirroring and must return an int in 0..255.
+        """
+
+    @abstractmethod
+    def write_port(self, addr: int, value: int) -> None:
+        """Write one byte (0-255) to the 16-bit I/O port address space.
 
         ``addr`` is a 16-bit value (0-65535); ``value`` is masked to 8 bits
         by the subclass before storage.
@@ -246,16 +279,32 @@ class Z80CPU(ABC):
         excluding HALT 0x76), LD r,n including LD (HL),n (0x06/0x0E/0x16/0x1E/
         0x26/0x2E/0x36/0x3E), LD A,(BC)/(DE) (0x0A/0x1A), LD (BC)/(DE),A
         (0x02/0x12), LD A,(nn) (0x3A), LD (nn),A (0x32), and the ED-prefixed
-        LD I,A / LD R,A / LD A,I / LD A,R (ED 0x47/0x4F/0x57/0x5F) -- and
-        the 8-bit arithmetic and logic group -- ADD/ADC/SUB/SBC/AND/XOR/OR/CP
+        LD I,A / LD R,A / LD A,I / LD A,R (ED 0x47/0x4F/0x57/0x5F) -- the
+        8-bit arithmetic and logic group -- ADD/ADC/SUB/SBC/AND/XOR/OR/CP
         A, r | A, (HL) (0x80-0xBF), A, n (0xC6/0xCE/0xD6/0xDE/0xE6/0xEE/
         0xF6/0xFE), INC/DEC r (0x04/0x0C/0x14/0x1C/0x24/0x2C/0x3C and
         0x05/0x0D/0x15/0x1D/0x25/0x2D/0x3D), INC/DEC (HL) (0x34/0x35), and
-        DAA (0x27) -- and raises ``NotImplementedError`` for everything else.
+        DAA (0x27) -- the CB-prefixed rotate/shift group -- RLC/RRC/RL/RR/
+        SLA/SRA/SLL/SRL on B/C/D/E/H/L/(HL)/A (CB 0x00-0x3F) -- the
+        ED-prefixed RLD (ED 0x6F) / RRD (ED 0x67) -- the exchange group
+        (EX DE,HL 0xEB, EX AF,AF' 0x08, EXX 0xD9, EX (SP),HL 0xE3) -- the
+        ED-prefixed block transfer/search group (LDI 0xA0, CPI 0xA1,
+        LDD 0xA8, CPD 0xA9, LDIR 0xB0, CPIR 0xB1, LDDR 0xB8, CPDR 0xB9) --
+        the input/output group (IN A,(n) 0xDB, OUT (n),A 0xD3, IN r,(C) /
+        IN (C) ED 0x40-0x78, OUT (C),r / OUT (C),0 ED 0x41-0x79, INI ED 0xA2,
+        IND ED 0xAA, INIR ED 0xB2, INDR ED 0xBA, OUTI ED 0xA3, OUTD ED 0xAB,
+        OTIR ED 0xB3, OTDR ED 0xBB) -- and the jump/call/return/restart
+        group (JR e 0x18, JR cc,e 0x20/0x28/0x30/0x38, JP nn 0xC3, JP cc,nn
+        0xC2-0xFA, JP (HL) 0xE9, CALL nn 0xCD, CALL cc,nn 0xC4-0xFC, RET 0xC9,
+        RET cc 0xC0-0xF8, RST p 0xC7-0xFF, RETN ED 0x45/0x55/0x65/0x75, RETI
+        ED 0x4D/0x5D/0x6D/0x7D) --
+        and raises ``NotImplementedError`` for everything else.
         """
         opcode = self._fetch_byte()
+        if opcode == 0xCB:
+            return self._execute_cb(self._fetch_byte())
         if opcode == 0xED:
-            return self._execute_ed(opcode)
+            return self._execute_ed(self._fetch_byte())
         return self._execute_main(opcode)
 
     def _fetch_byte(self) -> int:
@@ -280,6 +329,26 @@ class Z80CPU(ABC):
         """Read a little-endian 16-bit immediate operand from ``pc``."""
         low = self._read_operand_byte()
         high = self._read_operand_byte()
+        return (high << 8) | low
+
+    def _push_word(self, value: int) -> None:
+        """Push a 16-bit value onto the stack (``SP -= 2``, high byte first).
+
+        Matches the SingleStepTests oracle exactly: decrement SP, store the
+        high byte, decrement again, store the low byte, so the low byte ends
+        up at the final (lowest) SP address.
+        """
+        self.sp = (self.sp - 1) & 0xFFFF
+        self.write_byte(self.sp, (value >> 8) & 0xFF)
+        self.sp = (self.sp - 1) & 0xFFFF
+        self.write_byte(self.sp, value & 0xFF)
+
+    def _pop_word(self) -> int:
+        """Pop a 16-bit value from the stack (low byte first, ``SP += 2``)."""
+        low = self.read_byte(self.sp)
+        self.sp = (self.sp + 1) & 0xFFFF
+        high = self.read_byte(self.sp)
+        self.sp = (self.sp + 1) & 0xFFFF
         return (high << 8) | low
 
     def _hl(self) -> int:
@@ -355,12 +424,17 @@ class Z80CPU(ABC):
         self.f.set_xy(value)
         self._set_sz(value)
 
-    def _set_parity(self, value: int) -> None:
-        """Set the P/V flag to the even parity of an 8-bit value."""
+    @staticmethod
+    def _parity(value: int) -> int:
+        """Even parity of an 8-bit value: 1 when the bit count is even, else 0."""
         value ^= value >> 4
         value ^= value >> 2
         value ^= value >> 1
-        self.f.pv = 0 if (value & 1) else 1
+        return 0 if (value & 1) else 1
+
+    def _set_parity(self, value: int) -> None:
+        """Set the P/V flag to the even parity of an 8-bit value."""
+        self.f.pv = self._parity(value)
 
     def _add(self, x: int, y: int, carry: int) -> int:
         """ADD/ADC core: result plus S/Z/H/PV/N/C/X/Y flags."""
@@ -541,6 +615,140 @@ class Z80CPU(ABC):
         self._update_q(True)
         return 4
 
+    # ------------------------------------------------------------------
+    # Rotate and shift group (CB 0x00-0x3F and ED 0x67/0x6F)
+    # ------------------------------------------------------------------
+    # The flag semantics mirror the SingleStepTests/z80 generator exactly
+    # (z80_test_generator.js RL/RLC/RR/RRC/SLA/SLL/SRA/SRL/RLD/RRD): every
+    # operation sets C, clears N and H, then recomputes P/V (even parity of
+    # the result) and X/Y/S/Z from the result.  RLD/RRD additionally copy
+    # WZ <- HL + 1 and preserve C.
+
+    def _rlc(self, x: int) -> int:
+        """RLC core: rotate left; result's bit 0 is the old bit 7, C is bit 0."""
+        x = ((x << 1) | (x >> 7)) & 0xFF
+        self.f.c = x & 1
+        self.f.n = 0
+        self.f.h = 0
+        self._set_parity(x)
+        self._set_xysz(x)
+        return x
+
+    def _rrc(self, x: int) -> int:
+        """RRC core: rotate right; result's bit 7 is the old bit 0, C is bit 7."""
+        x = ((x >> 1) | (x << 7)) & 0xFF
+        self.f.c = (x >> 7) & 1
+        self.f.n = 0
+        self.f.h = 0
+        self._set_parity(x)
+        self._set_xysz(x)
+        return x
+
+    def _rl(self, x: int) -> int:
+        """RL core: rotate left through carry (old C feeds bit 0)."""
+        c = (x >> 7) & 1
+        x = ((x << 1) | self.f.c) & 0xFF
+        self.f.c = c
+        self.f.n = 0
+        self.f.h = 0
+        self._set_parity(x)
+        self._set_xysz(x)
+        return x
+
+    def _rr(self, x: int) -> int:
+        """RR core: rotate right through carry (old C feeds bit 7)."""
+        c = x & 1
+        x = ((x >> 1) | (self.f.c << 7)) & 0xFF
+        self.f.c = c
+        self.f.n = 0
+        self.f.h = 0
+        self._set_parity(x)
+        self._set_xysz(x)
+        return x
+
+    def _sla(self, x: int) -> int:
+        """SLA core: arithmetic shift left (bit 0 becomes 0)."""
+        c = (x >> 7) & 1
+        x = (x << 1) & 0xFF
+        self.f.c = c
+        self.f.n = 0
+        self.f.h = 0
+        self._set_parity(x)
+        self._set_xysz(x)
+        return x
+
+    def _sra(self, x: int) -> int:
+        """SRA core: arithmetic shift right (bit 7 is replicated)."""
+        c = x & 1
+        x = (x & 0x80) | (x >> 1)
+        self.f.c = c
+        self.f.n = 0
+        self.f.h = 0
+        self._set_parity(x)
+        self._set_xysz(x)
+        return x
+
+    def _sll(self, x: int) -> int:
+        """SLL core: shift left and set bit 0 (undocumented opcode)."""
+        c = (x >> 7) & 1
+        x = ((x << 1) | 1) & 0xFF
+        self.f.c = c
+        self.f.n = 0
+        self.f.h = 0
+        self._set_parity(x)
+        self._set_xysz(x)
+        return x
+
+    def _srl(self, x: int) -> int:
+        """SRL core: logical shift right (bit 7 becomes 0)."""
+        c = x & 1
+        x = x >> 1
+        self.f.c = c
+        self.f.n = 0
+        self.f.h = 0
+        self._set_parity(x)
+        self._set_xysz(x)
+        return x
+
+    def _rot_apply(self, group: int, value: int) -> int:
+        """Apply one of the eight rotate/shift operations by group index."""
+        if group == 0:
+            return self._rlc(value)
+        if group == 1:
+            return self._rrc(value)
+        if group == 2:
+            return self._rl(value)
+        if group == 3:
+            return self._rr(value)
+        if group == 4:
+            return self._sla(value)
+        if group == 5:
+            return self._sra(value)
+        if group == 6:
+            return self._sll(value)
+        return self._srl(value)
+
+    def _op_rot(self, sub_opcode: int) -> int:
+        """RLC/RRC/RL/RR/SLA/SRA/SLL/SRL r | (HL) (CB 0x00-0x3F)."""
+        group = (sub_opcode >> 3) & 0x07
+        dest = sub_opcode & 0x07
+        if dest == 6:  # (HL)
+            addr = self._hl()
+            self.write_byte(addr, self._rot_apply(group, self.read_byte(addr)))
+            self._update_q(True)
+            return 15
+        self._write_reg(dest, self._rot_apply(group, self._read_reg(dest)))
+        self._update_q(True)
+        return 8
+
+    def _execute_cb(self, sub_opcode: int) -> int:
+        """Dispatch one CB-prefixed opcode (rotate/shift group 0x00-0x3F)."""
+        if sub_opcode <= 0x3F:
+            return self._op_rot(sub_opcode)
+        raise NotImplementedError(
+            f"unhandled CB opcode 0x{sub_opcode:02X} at PC 0x{(self.pc - 2) & 0xFFFF:04X}"
+        )
+
     def _execute_main(self, opcode: int) -> int:
         """Dispatch one non-prefixed opcode (8-bit load and ALU groups)."""
         if 0x40 <= opcode <= 0x7F and opcode != 0x76:
@@ -555,6 +763,10 @@ class Z80CPU(ABC):
             return self._op_ld_a_inn()
         if opcode == 0x32:
             return self._op_ld_inn_a()
+        if opcode == 0xDB:
+            return self._op_in_a_n()
+        if opcode == 0xD3:
+            return self._op_out_n_a()
         if 0x80 <= opcode <= 0xBF:
             return self._op_alu_r(opcode)
         if opcode in (0xC6, 0xCE, 0xD6, 0xDE, 0xE6, 0xEE, 0xF6, 0xFE):
@@ -569,12 +781,30 @@ class Z80CPU(ABC):
             return self._op_dec_hl()
         if opcode == 0x27:
             return self._op_daa()
+        if opcode in (0x18, 0x20, 0x28, 0x30, 0x38):
+            return self._op_jr(opcode)
+        if opcode in (0xC0, 0xC8, 0xD0, 0xD8, 0xE0, 0xE8, 0xF0, 0xF8):
+            return self._op_ret_cc(opcode)
+        if opcode == 0xC9:
+            return self._op_ret()
+        if opcode in (0xC2, 0xCA, 0xD2, 0xDA, 0xE2, 0xEA, 0xF2, 0xFA):
+            return self._op_jp(opcode)
+        if opcode == 0xC3:
+            return self._op_jp(opcode)
+        if opcode in (0xC4, 0xCC, 0xD4, 0xDC, 0xE4, 0xEC, 0xF4, 0xFC):
+            return self._op_call(opcode)
+        if opcode == 0xCD:
+            return self._op_call(opcode)
+        if opcode in (0xC7, 0xCF, 0xD7, 0xDF, 0xE7, 0xEF, 0xF7, 0xFF):
+            return self._op_rst(opcode)
+        if opcode == 0xE9:
+            return self._op_jp_hl()
         raise NotImplementedError(
             f"unhandled opcode 0x{opcode:02X} at PC 0x{(self.pc - 1) & 0xFFFF:04X}"
         )
 
     def _execute_ed(self, opcode: int) -> int:
-        """Dispatch one ED-prefixed opcode (LD I/R <-> A group only)."""
+        """Dispatch one ED-prefixed opcode (LD I/R <-> A, RLD/RRD, block group)."""
         if opcode == 0x47:
             return self._op_ld_i_a()
         if opcode == 0x4F:
@@ -583,6 +813,50 @@ class Z80CPU(ABC):
             return self._op_ld_a_i()
         if opcode == 0x5F:
             return self._op_ld_a_r()
+        if opcode in (0x45, 0x55, 0x65, 0x75):
+            return self._op_retn()
+        if opcode in (0x4D, 0x5D, 0x6D, 0x7D):
+            return self._op_reti()
+        if opcode == 0x67:
+            return self._op_rrd()
+        if opcode == 0x6F:
+            return self._op_rld()
+        if opcode == 0xA0:
+            return self._op_ldi()
+        if opcode == 0xA1:
+            return self._op_cpi()
+        if opcode == 0xA8:
+            return self._op_ldd()
+        if opcode == 0xA9:
+            return self._op_cpd()
+        if opcode == 0xB0:
+            return self._op_ldir()
+        if opcode == 0xB1:
+            return self._op_cpir()
+        if opcode == 0xB8:
+            return self._op_lddr()
+        if opcode == 0xB9:
+            return self._op_cpdr()
+        if 0x40 <= opcode <= 0x78 and (opcode & 0x07) == 0:
+            return self._op_in_r_c(opcode)
+        if 0x41 <= opcode <= 0x79 and (opcode & 0x07) == 1:
+            return self._op_out_c_r(opcode)
+        if opcode == 0xA2:
+            return self._op_ini()
+        if opcode == 0xAA:
+            return self._op_ind()
+        if opcode == 0xA3:
+            return self._op_outi()
+        if opcode == 0xAB:
+            return self._op_outd()
+        if opcode == 0xB2:
+            return self._op_inir()
+        if opcode == 0xBA:
+            return self._op_indr()
+        if opcode == 0xB3:
+            return self._op_otir()
+        if opcode == 0xBB:
+            return self._op_otdr()
         raise NotImplementedError(
             f"unhandled ED opcode 0x{opcode:02X} at PC 0x{(self.pc - 2) & 0xFFFF:04X}"
         )
@@ -687,3 +961,515 @@ class Z80CPU(ABC):
         self.f.z = 1 if value == 0 else 0
         self._update_q(True)
         return 9
+
+    def _op_rrd(self) -> int:
+        """RRD (ED 0x67): rotate the (A low nibble, (HL)) pair right by 4 bits.
+
+        ``WZ`` becomes ``HL + 1`` (the MEMPTR behaviour the SingleStepTests
+        oracle models); the new (HL) is the old (HL) high nibble followed by
+        the old A low nibble, and the new A low nibble is the old (HL) low
+        nibble.  Flags: S/Z/P/V/X/Y from the new A, H/N cleared, C preserved.
+        """
+        addr = self._hl()
+        self.wz = (addr + 1) & 0xFFFF
+        data = self.read_byte(addr)
+        self.write_byte(addr, ((data >> 4) | (self.a << 4)) & 0xFF)
+        self.a = (self.a & 0xF0) | (data & 0x0F)
+        self.f.n = 0
+        self.f.h = 0
+        self._set_parity(self.a)
+        self._set_xysz(self.a)
+        self._update_q(True)
+        return 18
+
+    def _op_rld(self) -> int:
+        """RLD (ED 0x6F): rotate the (A low nibble, (HL)) pair left by 4 bits.
+
+        ``WZ`` becomes ``HL + 1``; the new (HL) is the old (HL) low nibble
+        followed by the old A low nibble, and the new A low nibble is the old
+        (HL) high nibble.  Flags: S/Z/P/V/X/Y from the new A, H/N cleared,
+        C preserved.
+        """
+        addr = self._hl()
+        self.wz = (addr + 1) & 0xFFFF
+        data = self.read_byte(addr)
+        self.write_byte(addr, ((data << 4) | (self.a & 0x0F)) & 0xFF)
+        self.a = (self.a & 0xF0) | (data >> 4)
+        self.f.n = 0
+        self.f.h = 0
+        self._set_parity(self.a)
+        self._set_xysz(self.a)
+        self._update_q(True)
+        return 18
+
+    # ------------------------------------------------------------------
+    # Block transfer and search group (ED 0xA0-0xB9)
+    # ------------------------------------------------------------------
+    # Flag semantics mirror the SingleStepTests/z80 generator
+    # (z80_test_generator.js LDI/LDD/CPI/CPD/LDIR/LDDR/CPIR/CPDR) exactly.
+    # LDI/LDD and CPI/CPD perform one step and leave PC past the
+    # instruction; their repeated variants (LDIR/LDDR/CPIR/CPDR) rewind PC
+    # by two when the loop must continue, so the next ``decode_and_execute``
+    # call re-executes the instruction.  This is the cycle-accurate shape of
+    # the real hardware: the repeat loop is broken into instruction
+    # executions, which is also where an interrupt/halt can be serviced
+    # between iterations.
+
+    def _block_ld(self, increment: bool) -> bool:
+        """LDI/LDD body: ``(DE) <- (HL)``, step both pointers, ``BC -= 1``.
+
+        Returns True when the repeated variant must loop again (BC != 0).
+        Flags: H and N cleared; P/V from ``BC - 1 != 0``; the undocumented
+        X/Y bits copy bits 3 and 1 of the 8-bit sum ``A + (HL)``; S, Z and C
+        are preserved (as the SingleStepTests oracle does).
+        """
+        src = self._hl()
+        data = self.read_byte(src)
+        dst = self._de()
+        self.write_byte(dst, data)
+        if increment:
+            hl = (src + 1) & 0xFFFF
+            de = (dst + 1) & 0xFFFF
+        else:
+            hl = (src - 1) & 0xFFFF
+            de = (dst - 1) & 0xFFFF
+        self.h = (hl >> 8) & 0xFF
+        self.l = hl & 0xFF
+        self.d = (de >> 8) & 0xFF
+        self.e = de & 0xFF
+        self.f.n = 0
+        self.f.h = 0
+        bc = (self._bc() - 1) & 0xFFFF
+        self.f.pv = 1 if bc else 0
+        self.b = (bc >> 8) & 0xFF
+        self.c = bc & 0xFF
+        self.f.x = ((self.a + data) & 0x08) >> 3
+        self.f.y = ((self.a + data) & 0x02) >> 1
+        return bc != 0
+
+    def _block_cp(self, increment: bool) -> bool:
+        """CPI/CPD body: compare ``A - (HL)``, step HL, ``BC -= 1``.
+
+        Returns True when the repeated variant must loop again
+        (BC != 0 and the compare result is non-zero).  ``WZ`` is stepped
+        in the same direction first; N is set, H is the bit-4 borrow,
+        P/V is ``BC - 1 != 0``, S/Z come from the 8-bit result and X/Y
+        from bits 3/1 of ``result - H``; C is preserved.
+        """
+        src = self._hl()
+        data = self.read_byte(src)
+        if increment:
+            self.wz = (self.wz + 1) & 0xFFFF
+            hl = (src + 1) & 0xFFFF
+        else:
+            self.wz = (self.wz - 1) & 0xFFFF
+            hl = (src - 1) & 0xFFFF
+        self.h = (hl >> 8) & 0xFF
+        self.l = hl & 0xFF
+        result = (self.a - data) & 0xFF
+        self.f.n = 1
+        bc = (self._bc() - 1) & 0xFFFF
+        self.f.pv = 1 if bc else 0
+        self.b = (bc >> 8) & 0xFF
+        self.c = bc & 0xFF
+        self.f.h = ((self.a ^ data ^ result) & 0x10) >> 4
+        self.f.x = ((result - self.f.h) & 0x08) >> 3
+        self.f.y = ((result - self.f.h) & 0x02) >> 1
+        self._set_sz(result)
+        return bc != 0 and self.f.z == 0
+
+    def _block_repeat(self) -> None:
+        """Rewind PC and update WZ/X/Y for one repeated-variant loop step.
+
+        ``PC`` was already advanced past the two opcode bytes by the fetch;
+        rewinding it by two makes the next ``decode_and_execute`` call
+        re-execute the instruction.  ``WZ`` becomes the rewound PC + 1 and
+        the undocumented X/Y bits copy PC bits 11 and 13, exactly as the
+        SingleStepTests oracle models the repeat cycle.
+        """
+        self.pc = (self.pc - 2) & 0xFFFF
+        self.wz = (self.pc + 1) & 0xFFFF
+        self.f.x = (self.pc >> 11) & 1
+        self.f.y = (self.pc >> 13) & 1
+
+    def _op_ldi(self) -> int:
+        """LDI (ED 0xA0): 16 T-states."""
+        self._block_ld(True)
+        self._update_q(True)
+        return 16
+
+    def _op_ldd(self) -> int:
+        """LDD (ED 0xA8): 16 T-states."""
+        self._block_ld(False)
+        self._update_q(True)
+        return 16
+
+    def _op_cpi(self) -> int:
+        """CPI (ED 0xA1): 16 T-states."""
+        self._block_cp(True)
+        self._update_q(True)
+        return 16
+
+    def _op_cpd(self) -> int:
+        """CPD (ED 0xA9): 16 T-states."""
+        self._block_cp(False)
+        self._update_q(True)
+        return 16
+
+    def _op_ldir(self) -> int:
+        """LDIR (ED 0xB0): 21 T-states per loop step, 16 on the last one."""
+        repeat = self._block_ld(True)
+        if repeat:
+            self._block_repeat()
+        self._update_q(True)
+        return 21 if repeat else 16
+
+    def _op_lddr(self) -> int:
+        """LDDR (ED 0xB8): 21 T-states per loop step, 16 on the last one."""
+        repeat = self._block_ld(False)
+        if repeat:
+            self._block_repeat()
+        self._update_q(True)
+        return 21 if repeat else 16
+
+    def _op_cpir(self) -> int:
+        """CPIR (ED 0xB1): 21 T-states per loop step, 16 on the last one."""
+        repeat = self._block_cp(True)
+        if repeat:
+            self._block_repeat()
+        self._update_q(True)
+        return 21 if repeat else 16
+
+    def _op_cpdr(self) -> int:
+        """CPDR (ED 0xB9): 21 T-states per loop step, 16 on the last one."""
+        repeat = self._block_cp(False)
+        if repeat:
+            self._block_repeat()
+        self._update_q(True)
+        return 21 if repeat else 16
+
+    # ------------------------------------------------------------------
+    # Input/output group (0xDB/0xD3 and ED 0x40-0x7B, 0xA2-0xBB)
+    # ------------------------------------------------------------------
+    # Flag and WZ semantics mirror the SingleStepTests/z80 generator
+    # (z80_test_generator.js IN/IN_a_in/IN_r_ic/IN_ic/OUT_ic_r/OUT_ic/
+    # INI/IND/INIR/INDR/OUTI/OUTD/OTIR/OTDR) exactly, including the
+    # undocumented X/Y bits, the post-repeat PV/H adjustment, and the
+    # Ares-style quirk that the block-OUT port address uses the already
+    # decremented B.  IN A,(n), OUT (n),A and all OUT (C),* leave the F
+    # register untouched; IN r,(C) / IN (C) and the block instructions
+    # rewrite it.
+
+    def _in_flags(self, value: int) -> None:
+        """IN r,(C) / IN (C) flag core: N/H cleared, PV parity, X/Y/S/Z from value."""
+        self.f.n = 0
+        self.f.h = 0
+        self._set_parity(value)
+        self._set_xysz(value)
+
+    def _op_in_a_n(self) -> int:
+        """IN A,(n) (0xDB): WZ <- A:n, A <- (WZ), WZ++; flags unaffected."""
+        self.wz = (self.a << 8) | self._read_operand_byte()
+        self.a = self.read_port(self.wz)
+        self.wz = (self.wz + 1) & 0xFFFF
+        self._update_q(False)
+        return 11
+
+    def _op_out_n_a(self) -> int:
+        """OUT (n),A (0xD3): WZ <- A:n, (WZ) <- A, WZ low byte++; flags unaffected."""
+        self.wz = (self.a << 8) | self._read_operand_byte()
+        self.write_port(self.wz, self.a)
+        self.wz = (self.wz & 0xFF00) | ((self.wz + 1) & 0xFF)
+        self._update_q(False)
+        return 11
+
+    def _op_in_r_c(self, opcode: int) -> int:
+        """IN r,(C) / IN (C) (ED 0x40/0x48/.../0x78): r <- (C); WZ <- BC+1.
+
+        The 3-bit register field follows the 0x40 + rrr*8 encoding; field 6
+        (ED 0x70) is the undocumented IN (C), which discards the value.
+        """
+        dest = (opcode >> 3) & 0x07
+        self.wz = (self._bc() + 1) & 0xFFFF
+        value = self.read_port(self._bc())
+        self._in_flags(value)
+        if dest != 6:  # IN (C) (ED 0x70) has no destination register
+            self._write_reg(dest, value)
+        self._update_q(True)
+        return 12
+
+    def _op_out_c_r(self, opcode: int) -> int:
+        """OUT (C),r / OUT (C),0 (ED 0x41/0x49/.../0x79): (C) <- r; WZ <- BC+1.
+
+        The 3-bit register field follows the 0x41 + rrr*8 encoding; field 6
+        (ED 0x71) is the undocumented OUT (C),0 which writes 0x00 on the NMOS
+        Z80 the vectors model (CMOS parts write 0xFF instead).
+        """
+        src = (opcode >> 3) & 0x07
+        addr = self._bc()
+        value = 0 if src == 6 else self._read_reg(src)
+        self.write_port(addr, value)
+        self.wz = (addr + 1) & 0xFFFF
+        self._update_q(False)
+        return 12
+
+    def _block_ini(self, increment: bool) -> bool:
+        """INI/IND body: ``B -= 1``, ``(HL) <- (C)``, step HL.
+
+        Returns True when the repeated variant must loop again (B != 0).
+        The port is read at the original BC; ``WZ`` is stepped to BC +/- 1
+        first.  Flags: C from the ``((C +/- 1) + data)`` overflow, N from
+        data bit 7, PV from parity of ``(((C +/- 1) + data) & 7) ^ B``
+        (with B already decremented), X/Y/S/Z from the new B and H = C.
+        """
+        if increment:
+            self.wz = (self._bc() + 1) & 0xFFFF
+            data = self.read_port((self.wz - 1) & 0xFFFF)
+            adj = (self.c + 1) & 0xFF
+        else:
+            self.wz = (self._bc() - 1) & 0xFFFF
+            data = self.read_port((self.wz + 1) & 0xFFFF)
+            adj = (self.c - 1) & 0xFF
+        self._io_data = data
+        self.b = (self.b - 1) & 0xFF
+        self.write_byte(self._hl(), data)
+        hl = (self._hl() + 1) & 0xFFFF if increment else (self._hl() - 1) & 0xFFFF
+        self.h = (hl >> 8) & 0xFF
+        self.l = hl & 0xFF
+        carry = 1 if (adj + data) > 0xFF else 0
+        self.f.c = carry
+        self.f.n = (data >> 7) & 1
+        self._set_parity(((adj + data) & 7) ^ self.b)
+        self._set_xysz(self.b)
+        self.f.h = carry
+        return self.b != 0
+
+    def _block_outi(self, increment: bool) -> bool:
+        """OUTI/OUTD body: ``B -= 1``, ``(C) <- (HL)``, step HL.
+
+        Returns True when the repeated variant must loop again (B != 0).
+        Matching the SingleStepTests oracle (an Ares-derived quirk), the port
+        address and ``WZ`` use BC *after* B has been decremented.  Flags: C
+        from the ``(L' + data)`` overflow where L' is the already stepped L,
+        N from data bit 7, PV from parity of ``((L' + data) & 7) ^ B`` (B
+        already decremented), X/Y/S/Z from the new B and H = C.
+        """
+        hl = self._hl()
+        data = self.read_byte(hl)
+        self._io_data = data
+        hl = (hl + 1) & 0xFFFF if increment else (hl - 1) & 0xFFFF
+        self.h = (hl >> 8) & 0xFF
+        self.l = hl & 0xFF
+        self.b = (self.b - 1) & 0xFF
+        addr = self._bc()
+        self.write_port(addr, data)
+        self.wz = (addr + 1) & 0xFFFF if increment else (addr - 1) & 0xFFFF
+        carry = 1 if (self.l + data) > 0xFF else 0
+        self.f.c = carry
+        self.f.n = (data >> 7) & 1
+        self._set_parity(((self.l + data) & 7) ^ self.b)
+        self._set_xysz(self.b)
+        self.f.h = carry
+        return self.b != 0
+
+    def _post_in_o_r(self) -> None:
+        """Undocumented post-repeat flag adjustment for INIR/INDR/OTIR/OTDR.
+
+        Called after ``_block_repeat`` has rewound PC and set WZ plus the
+        X/Y bits from the rewound PC.  When C is set the P/V flag is toggled
+        against the parity of ``B +/- 1`` and H is recomputed from the low
+        nibble of B, otherwise P/V is toggled against the parity of ``B``.
+        """
+        self.f.x = (self.pc >> 11) & 1
+        self.f.y = (self.pc >> 13) & 1
+        if self.f.c:
+            if self._io_data & 0x80:
+                self.f.pv ^= 1 - self._parity((self.b - 1) & 7)
+                self.f.h = 1 if (self.b & 0x0F) == 0 else 0
+            else:
+                self.f.pv ^= 1 - self._parity((self.b + 1) & 7)
+                self.f.h = 1 if (self.b & 0x0F) == 0x0F else 0
+        else:
+            self.f.pv ^= 1 - self._parity(self.b & 7)
+
+    def _op_ini(self) -> int:
+        """INI (ED 0xA2): 16 T-states."""
+        self._block_ini(True)
+        self._update_q(True)
+        return 16
+
+    def _op_ind(self) -> int:
+        """IND (ED 0xAA): 16 T-states."""
+        self._block_ini(False)
+        self._update_q(True)
+        return 16
+
+    def _op_outi(self) -> int:
+        """OUTI (ED 0xA3): 16 T-states."""
+        self._block_outi(True)
+        self._update_q(True)
+        return 16
+
+    def _op_outd(self) -> int:
+        """OUTD (ED 0xAB): 16 T-states."""
+        self._block_outi(False)
+        self._update_q(True)
+        return 16
+
+    def _op_inir(self) -> int:
+        """INIR (ED 0xB2): 21 T-states per loop step, 16 on the last one."""
+        repeat = self._block_ini(True)
+        if repeat:
+            self._block_repeat()
+            self._post_in_o_r()
+        self._update_q(True)
+        return 21 if repeat else 16
+
+    def _op_indr(self) -> int:
+        """INDR (ED 0xBA): 21 T-states per loop step, 16 on the last one."""
+        repeat = self._block_ini(False)
+        if repeat:
+            self._block_repeat()
+            self._post_in_o_r()
+        self._update_q(True)
+        return 21 if repeat else 16
+
+    def _op_otir(self) -> int:
+        """OTIR (ED 0xB3): 21 T-states per loop step, 16 on the last one."""
+        repeat = self._block_outi(True)
+        if repeat:
+            self._block_repeat()
+            self._post_in_o_r()
+        self._update_q(True)
+        return 21 if repeat else 16
+
+    def _op_otdr(self) -> int:
+        """OTDR (ED 0xBB): 21 T-states per loop step, 16 on the last one."""
+        repeat = self._block_outi(False)
+        if repeat:
+            self._block_repeat()
+            self._post_in_o_r()
+        self._update_q(True)
+        return 21 if repeat else 16
+
+    # ------------------------------------------------------------------
+    # Jump, call, return and restart group
+    # (0x18/0x20-0x38, 0xC0-0xFF, ED 0x45/0x4D/0x55/0x5D/0x65/0x6D/0x75/0x7D)
+    # ------------------------------------------------------------------
+    # WZ (MEMPTR) and stack semantics mirror the SingleStepTests/z80
+    # generator (z80_test_generator.js JP_c_nn/JP_rr/JR_c_e/CALL_c_nn/
+    # CALL_nn/RET/RET_c/RETI/RETN/RST_o) exactly: JP and CALL always load WZ
+    # from the operand even when the condition fails; JR loads WZ from the
+    # target only when taken; RET/RETI/RETN load WZ from the popped return
+    # address; RST loads WZ from the vector; JP (HL) leaves WZ untouched.
+    # None of the group writes the F register, so Q is cleared.  RETI and
+    # RETN both copy IFF2 back into IFF1 (the SingleStepTests oracle models
+    # them identically); RETN is the only instruction that "returns" while
+    # restoring interrupt state.
+
+    def _cond_true(self, cond: int) -> int:
+        """Evaluate a 3-bit condition-code field (0=NZ, 1=Z, 2=NC, 3=C, 4=PO, 5=PE, 6=P, 7=M)."""
+        if cond == 0:
+            return self.f.z == 0
+        if cond == 1:
+            return self.f.z == 1
+        if cond == 2:
+            return self.f.c == 0
+        if cond == 3:
+            return self.f.c == 1
+        if cond == 4:
+            return self.f.pv == 0
+        if cond == 5:
+            return self.f.pv == 1
+        if cond == 6:
+            return self.f.s == 0
+        return self.f.s == 1
+
+    def _op_jr(self, opcode: int) -> int:
+        """JR e (0x18) and JR cc,e (0x20/0x28/0x30/0x38)."""
+        displacement = self._read_operand_byte()
+        if displacement >= 0x80:
+            displacement -= 0x100
+        if opcode == 0x18:
+            taken = True
+        elif opcode == 0x20:
+            taken = self.f.z == 0
+        elif opcode == 0x28:
+            taken = self.f.z == 1
+        elif opcode == 0x30:
+            taken = self.f.c == 0
+        else:  # 0x38
+            taken = self.f.c == 1
+        if not taken:
+            self._update_q(False)
+            return 7
+        self.wz = (self.pc + displacement) & 0xFFFF
+        self.pc = self.wz
+        self._update_q(False)
+        return 12
+
+    def _op_jp(self, opcode: int) -> int:
+        """JP nn (0xC3) and JP cc,nn (0xC2/0xCA/0xD2/0xDA/0xE2/0xEA/0xF2/0xFA)."""
+        self.wz = self._read_operand_word()
+        if opcode == 0xC3 or self._cond_true((opcode >> 3) & 0x07):
+            self.pc = self.wz
+        self._update_q(False)
+        return 10
+
+    def _op_jp_hl(self) -> int:
+        """JP (HL) (0xE9): ``PC <- HL``; WZ is not affected."""
+        self.pc = self._hl()
+        self._update_q(False)
+        return 4
+
+    def _op_call(self, opcode: int) -> int:
+        """CALL nn (0xCD) and CALL cc,nn (0xC4/0xCC/0xD4/0xDC/0xE4/0xEC/0xF4/0xFC)."""
+        self.wz = self._read_operand_word()
+        if opcode != 0xCD and not self._cond_true((opcode >> 3) & 0x07):
+            self._update_q(False)
+            return 10
+        self._push_word(self.pc)
+        self.pc = self.wz
+        self._update_q(False)
+        return 17
+
+    def _op_ret(self) -> int:
+        """RET (0xC9): pop the return address into PC/WZ."""
+        self.wz = self._pop_word()
+        self.pc = self.wz
+        self._update_q(False)
+        return 10
+
+    def _op_ret_cc(self, opcode: int) -> int:
+        """RET cc (0xC0/0xC8/0xD0/0xD8/0xE0/0xE8/0xF0/0xF8)."""
+        if not self._cond_true((opcode >> 3) & 0x07):
+            self._update_q(False)
+            return 5
+        self.wz = self._pop_word()
+        self.pc = self.wz
+        self._update_q(False)
+        return 11
+
+    def _ret_iff(self) -> int:
+        """RETI/RETN body: pop the return address and restore IFF1 from IFF2."""
+        self.wz = self._pop_word()
+        self.pc = self.wz
+        self.iff1 = self.iff2
+        self._update_q(False)
+        return 14
+
+    def _op_retn(self) -> int:
+        """RETN (ED 0x45/0x55/0x65/0x75): 14 T-states."""
+        return self._ret_iff()
+
+    def _op_reti(self) -> int:
+        """RETI (ED 0x4D/0x5D/0x6D/0x7D): 14 T-states."""
+        return self._ret_iff()
+
+    def _op_rst(self, opcode: int) -> int:
+        """RST p (0xC7/0xCF/0xD7/0xDF/0xE7/0xEF/0xF7/0xFF)."""
+        self._push_word(self.pc)
+        self.wz = ((opcode >> 3) & 0x07) << 3
+        self.pc = self.wz
+        self._update_q(False)
+        return 11

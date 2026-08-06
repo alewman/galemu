@@ -83,12 +83,31 @@ except ImportError:  # pragma: no cover - inline fallback (see module docstring)
         def __init__(self) -> None:
             super().__init__()
             self.memory = bytearray(0x10000)
+            self.port_inputs: list[tuple[int, int]] = []
+            self.port_outputs: list[tuple[int, int]] = []
 
         def read_byte(self, addr: int) -> int:
             return self.memory[addr & 0xFFFF]
 
         def write_byte(self, addr: int, value: int) -> None:
             self.memory[addr & 0xFFFF] = value & 0xFF
+
+        def read_port(self, addr: int) -> int:
+            if not self.port_inputs:
+                raise AssertionError(
+                    f"unexpected I/O port read at 0x{addr & 0xFFFF:04X}: "
+                    "the vector provides no port input for this instruction"
+                )
+            expected_addr, value = self.port_inputs.pop(0)
+            if expected_addr != addr & 0xFFFF:
+                raise AssertionError(
+                    f"I/O port read address mismatch: expected 0x{expected_addr:04X} "
+                    f"(vector order), CPU read 0x{addr & 0xFFFF:04X}"
+                )
+            return value
+
+        def write_port(self, addr: int, value: int) -> None:
+            self.port_outputs.append((addr & 0xFFFF, value & 0xFF))
 
     def load_json_vector(file_path: str | Path) -> list[dict]:
         """Fallback loader: parse a JSON list of test-case dicts."""

@@ -10,7 +10,9 @@ LD (BC)/(DE)/(nn),A, and the ED-prefixed LD A,I / LD A,R / LD I,A / LD R,A)
 and HALT (0x76, which raises the ``halted`` state flag to pause execution until
 an interrupt is serviced) as is the 8-bit arithmetic and logic group
 (ADD/ADC/SUB/SBC/AND/OR/XOR/CP with register, immediate and (HL) operands,
-INC/DEC r, INC/DEC (HL) and DAA),
+INC/DEC r, INC/DEC (HL) and DAA) and the 16-bit arithmetic group
+(ADD HL,rr, ADC HL,rr, SBC HL,rr, INC/DEC rr, all with their full flag and
+WZ <- HL+1 MEMPTR semantics),
 together with the CB-prefixed rotate/shift group (RLC/RRC/RL/RR/SLA/SRA/SLL/
 SRL on any register or (HL)), the ED-prefixed RLD/RRD, the exchange group
 (EX DE,HL, EX AF,AF', EXX and EX (SP),HL), and the ED-prefixed block

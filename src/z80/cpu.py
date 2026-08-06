@@ -668,6 +668,41 @@ class Z80CPU(ABC):
     # WZ <- HL + 1 (the same MEMPTR side effect the oracle models for every
     # "HL as destination" 16-bit arithmetic op); INC/DEC rr affect no flags.
 
+    def _add16(self, x: int, y: int, carry: int) -> int:
+        """16-bit ADC core: result plus S/Z/H/PV/N/C/X/Y flags.
+
+        The 8-bit :meth:`_add` formulas widened to 16 bits: bit 15 takes the
+        role of bit 7 (sign/overflow) and bit 12 the role of bit 4
+        (half-carry); X/Y are copied from the high byte of the result.
+        """
+        result = x + y + carry
+        self.f.c = 1 if result > 0xFFFF else 0
+        result &= 0xFFFF
+        self.f.n = 0
+        self.f.h = ((x ^ y ^ result) & 0x1000) >> 12
+        self.f.pv = ((((x ^ y) ^ 0xFFFF) & (x ^ result)) & 0x8000) >> 15
+        self.f.s = (result >> 15) & 1
+        self.f.z = 1 if result == 0 else 0
+        self.f.set_xy((result >> 8) & 0xFF)
+        return result
+
+    def _sub16(self, x: int, y: int, carry: int) -> int:
+        """16-bit SBC core: result plus S/Z/H/PV/N/C/X/Y flags.
+
+        The 8-bit :meth:`_sub` formulas widened to 16 bits (bit 15 for
+        sign/overflow, bit 12 for half-carry); X/Y come from the high byte.
+        """
+        result = x - y - carry
+        self.f.c = 1 if result < 0 else 0
+        result &= 0xFFFF
+        self.f.n = 1
+        self.f.h = ((x ^ y ^ result) & 0x1000) >> 12
+        self.f.pv = (((x ^ y) & (x ^ result)) & 0x8000) >> 15
+        self.f.s = (result >> 15) & 1
+        self.f.z = 1 if result == 0 else 0
+        self.f.set_xy((result >> 8) & 0xFF)
+        return result
+
     def _op_add_hl_rr(self, opcode: int) -> int:
         """ADD HL,rr (0x09/0x19/0x29/0x39): H/N/C only; S/Z/PV unaffected."""
         pair_index = (opcode >> 4) & 0x03
@@ -680,8 +715,7 @@ class Z80CPU(ABC):
         self.f.n = 0
         self.f.h = ((hl ^ value ^ result) & 0x1000) >> 12
         self.f.set_xy((result >> 8) & 0xFF)
-        self.h = (result >> 8) & 0xFF
-        self.l = result & 0xFF
+        self._write_pair(2, result)
         self._update_q(True)
         return 11
 
@@ -689,20 +723,9 @@ class Z80CPU(ABC):
         """ADC HL,rr (ED 0x4A/0x5A/0x6A/0x7A): full 16-bit add with carry."""
         pair_index = (opcode >> 4) & 0x03
         hl = self._hl()
-        value = self._read_pair(pair_index)
-        carry = self.f.c
         self.wz = (hl + 1) & 0xFFFF
-        result = hl + value + carry
-        self.f.c = 1 if result > 0xFFFF else 0
-        result &= 0xFFFF
-        self.f.n = 0
-        self.f.h = ((hl ^ value ^ result) & 0x1000) >> 12
-        self.f.pv = ((((hl ^ value) ^ 0xFFFF) & (hl ^ result)) & 0x8000) >> 15
-        self.f.s = (result >> 15) & 1
-        self.f.z = 1 if result == 0 else 0
-        self.f.set_xy((result >> 8) & 0xFF)
-        self.h = (result >> 8) & 0xFF
-        self.l = result & 0xFF
+        result = self._add16(hl, self._read_pair(pair_index), self.f.c)
+        self._write_pair(2, result)
         self._update_q(True)
         return 15
 
@@ -710,20 +733,9 @@ class Z80CPU(ABC):
         """SBC HL,rr (ED 0x42/0x52/0x62/0x72): full 16-bit subtract with carry."""
         pair_index = (opcode >> 4) & 0x03
         hl = self._hl()
-        value = self._read_pair(pair_index)
-        carry = self.f.c
         self.wz = (hl + 1) & 0xFFFF
-        result = hl - value - carry
-        self.f.c = 1 if result < 0 else 0
-        result &= 0xFFFF
-        self.f.n = 1
-        self.f.h = ((hl ^ value ^ result) & 0x1000) >> 12
-        self.f.pv = (((hl ^ value) & (hl ^ result)) & 0x8000) >> 15
-        self.f.s = (result >> 15) & 1
-        self.f.z = 1 if result == 0 else 0
-        self.f.set_xy((result >> 8) & 0xFF)
-        self.h = (result >> 8) & 0xFF
-        self.l = result & 0xFF
+        result = self._sub16(hl, self._read_pair(pair_index), self.f.c)
+        self._write_pair(2, result)
         self._update_q(True)
         return 15
 

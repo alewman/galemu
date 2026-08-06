@@ -126,9 +126,15 @@ def test_ld_hl_b_writes_through_memory_bus() -> None:
 
 def test_halt_76_is_not_a_load() -> None:
     cpu = MemoryCPU()
-    _program(cpu, 0x0000, 0x76)  # HALT must stay unimplemented, not LD (HL),(HL)
-    with pytest.raises(NotImplementedError):
-        cpu.decode_and_execute()
+    cpu.h = 0x22
+    cpu.l = 0x11
+    cpu.f.byte = 0x01
+    _program(cpu, 0x0000, 0x76)  # HALT is not LD (HL),(HL)
+    assert cpu.decode_and_execute() == 4
+    assert cpu.halted is True
+    assert cpu.read_byte(0x2211) == 0x00  # no memory write to (HL)
+    assert cpu.f.byte == 0x01  # flags untouched
+    assert cpu.q == 0  # Q cleared (F not written)
 
 
 # --- LD r,n / LD (HL),n -----------------------------------------------------

@@ -7,8 +7,10 @@ undocumented X/Y bits), the undocumented Q flag and WZ (MEMPTR) register, the
 memory-bus abstract interface, and the opcode handlers.  The 8-bit load group
 is implemented (LD r,r', LD r,n, LD r,(HL), LD (HL),r, LD A,(BC)/(DE)/(nn),
 LD (BC)/(DE)/(nn),A, and the ED-prefixed LD A,I / LD A,R / LD I,A / LD R,A)
-as is the 8-bit arithmetic and logic group (ADD/ADC/SUB/SBC/AND/OR/XOR/CP
-with register, immediate and (HL) operands, INC/DEC r, INC/DEC (HL) and DAA),
+and HALT (0x76, which raises the ``halted`` state flag to pause execution until
+an interrupt is serviced) as is the 8-bit arithmetic and logic group
+(ADD/ADC/SUB/SBC/AND/OR/XOR/CP with register, immediate and (HL) operands,
+INC/DEC r, INC/DEC (HL) and DAA),
 together with the CB-prefixed rotate/shift group (RLC/RRC/RL/RR/SLA/SRA/SLL/
 SRL on any register or (HL)), the ED-prefixed RLD/RRD, the exchange group
 (EX DE,HL, EX AF,AF', EXX and EX (SP),HL), and the ED-prefixed block
@@ -224,6 +226,13 @@ class Z80CPU(ABC):
         #: instructions read it back for the post-repeat flag adjustment.
         self._io_data = 0
 
+        #: HALT state flag: set by HALT (0x76) to pause execution until an
+        #: interrupt is serviced.  The fetch of the HALT opcode itself has
+        #: already advanced ``pc`` and bumped ``r``; while halted the machine
+        #: loop should stop issuing instructions (the CPU re-executes the
+        #: HALT cycle until an interrupt arrives).
+        self.halted = False
+
     @abstractmethod
     def read_byte(self, addr: int) -> int:
         """Read one byte (0-255) from the 16-bit address space.
@@ -276,7 +285,9 @@ class Z80CPU(ABC):
 
         Returns the number of T-states consumed by the instruction.  Handles
         the 8-bit load group -- LD r,r' / LD r,(HL) / LD (HL),r (0x40-0x7F,
-        excluding HALT 0x76), LD r,n including LD (HL),n (0x06/0x0E/0x16/0x1E/
+        excluding HALT 0x76), HALT 0x76 (which sets the ``halted`` flag so the
+        machine loop pauses until an interrupt is serviced), LD r,n including
+        LD (HL),n (0x06/0x0E/0x16/0x1E/
         0x26/0x2E/0x36/0x3E), LD A,(BC)/(DE) (0x0A/0x1A), LD (BC)/(DE),A
         (0x02/0x12), LD A,(nn) (0x3A), LD (nn),A (0x32), and the ED-prefixed
         LD I,A / LD R,A / LD A,I / LD A,R (ED 0x47/0x4F/0x57/0x5F) -- the
@@ -751,6 +762,8 @@ class Z80CPU(ABC):
 
     def _execute_main(self, opcode: int) -> int:
         """Dispatch one non-prefixed opcode (8-bit load and ALU groups)."""
+        if opcode == 0x76:
+            return self._op_halt()
         if 0x40 <= opcode <= 0x7F and opcode != 0x76:
             return self._op_ld_r_r(opcode)
         if opcode in (0x06, 0x0E, 0x16, 0x1E, 0x26, 0x2E, 0x36, 0x3E):
@@ -860,6 +873,19 @@ class Z80CPU(ABC):
         raise NotImplementedError(
             f"unhandled ED opcode 0x{opcode:02X} at PC 0x{(self.pc - 2) & 0xFFFF:04X}"
         )
+
+    def _op_halt(self) -> int:
+        """HALT (0x76): pause the CPU until an interrupt is serviced.
+
+        Sets the ``halted`` state flag so the machine loop stops issuing
+        instructions.  No register or flag is modified -- the fetch has already
+        advanced ``pc`` and bumped ``r`` -- and, since the F register is left
+        untouched, Q is cleared exactly as the SingleStepTests oracle does
+        (every 0x76 vector ends with ``q == 0``).
+        """
+        self.halted = True
+        self._update_q(False)
+        return 4
 
     def _op_ld_r_r(self, opcode: int) -> int:
         """LD r,r' / LD r,(HL) / LD (HL),r for the 0x40-0x7F block (not 0x76)."""

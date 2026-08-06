@@ -114,10 +114,24 @@ def test_read_write_byte_through_memory_bus() -> None:
 def test_decode_and_execute_fetches_advances_and_raises() -> None:
     cpu = MemoryCPU()
     cpu.pc = 0x1234
-    cpu.write_byte(0x1234, 0x76)  # HALT
+    cpu.write_byte(0x1234, 0xDD)  # DD prefix (not implemented yet)
     with pytest.raises(NotImplementedError):
         cpu.decode_and_execute()
     assert cpu.pc == 0x1235
+
+
+def test_halt_sets_halted_flag_and_leaves_state_untouched() -> None:
+    cpu = MemoryCPU()
+    cpu.pc = 0x1000
+    cpu.write_byte(0x1000, 0x76)  # HALT
+    cpu.f.byte = 0xD7
+    cpu.q = 0xD7
+    assert cpu.decode_and_execute() == 4
+    assert cpu.halted is True
+    assert cpu.pc == 0x1001
+    assert cpu.r == 1  # the opcode fetch bumped the refresh register
+    assert cpu.f.byte == 0xD7  # no flags modified
+    assert cpu.q == 0  # HALT does not write F, so Q is cleared
 
 
 def test_q_tracking_latches_f_or_clears() -> None:

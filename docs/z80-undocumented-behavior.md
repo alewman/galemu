@@ -64,6 +64,15 @@ from the tested byte itself.** This is the single most common place a BIT-group
 task gets X/Y wrong. Non-indexed `BIT n,r` (register form) has no such
 exception — X/Y there just come from the general rule below.
 
+Block transfer/search group: the non-repeated `LDI`/`LDD` leave WZ untouched,
+while `CPI`/`CPD` step WZ by ±1 on every iteration.  The repeated variants
+(`LDIR`/`LDDR`/`CPIR`/`CPDR`) additionally rewind PC by 2 on every non-final
+iteration and set **WZ = rewound PC + 1**, also copying X/Y from PC bits 11/13
+— so a multi-iteration `CPIR`/`CPDR` loop ends with WZ derived from the
+instruction address (e.g. a `CPIR` at 0x1000 finishes at WZ 0x1002), not from
+whatever WZ held before the loop.  Each repeated step costs 21 T-states; the
+final (non-rewinding) step costs 16.
+
 ## X/Y flags (bits 3 and 5) — the general rule, then the named exceptions
 
 **General rule**: for the large majority of flag-affecting instructions

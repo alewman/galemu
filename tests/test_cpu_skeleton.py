@@ -29,6 +29,12 @@ class MemoryCPU(Z80CPU):
     def write_byte(self, addr: int, value: int) -> None:
         self.memory[addr & 0xFFFF] = value & 0xFF
 
+    def read_port(self, addr: int) -> int:
+        raise NotImplementedError("test MemoryCPU does not model I/O ports")
+
+    def write_port(self, addr: int, value: int) -> None:
+        raise NotImplementedError("test MemoryCPU does not model I/O ports")
+
 
 def test_all_registers_initialized_to_zero() -> None:
     cpu = MemoryCPU()

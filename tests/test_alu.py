@@ -39,6 +39,12 @@ class MemoryCPU(Z80CPU):
     def write_byte(self, addr: int, value: int) -> None:
         self.memory[addr & 0xFFFF] = value & 0xFF
 
+    def read_port(self, addr: int) -> int:
+        raise NotImplementedError("test MemoryCPU does not model I/O ports")
+
+    def write_port(self, addr: int, value: int) -> None:
+        raise NotImplementedError("test MemoryCPU does not model I/O ports")
+
 
 def _program(cpu: MemoryCPU, pc: int, *bytes_: int) -> None:
     """Write a little program at ``pc`` and point the CPU at it."""

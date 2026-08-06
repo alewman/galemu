@@ -11,6 +11,12 @@ This module provides the plumbing to run one such file against the
 * :func:`run_test_case` -- execute one instruction and snapshot the result.
 * :func:`assert_state_equal` -- compare two snapshots with readable diffs.
 
+I/O vectors additionally carry a top-level ``ports`` array (``[addr, value,
+direction]`` entries).  :func:`run_test_case` feeds the ``"r"`` entries into
+:class:`VectorCPU` as port inputs and verifies the CPU's port writes against
+the ``"w"`` entries, so the input/output opcode group is validated end to end
+through the same per-opcode vector files.
+
 The helpers are deliberately single-file/single-case focused so a test runner
 can loop over files and cases itself.  ``NotImplementedError`` raised by
 ``decode_and_execute`` is converted into :class:`OpcodeNotImplementedError`
@@ -76,17 +82,45 @@ REGISTER_FIELDS = (
 
 
 class VectorCPU(Z80CPU):
-    """Concrete Z80CPU backed by a flat 64 KiB bytearray for vector runs."""
+    """Concrete Z80CPU backed by a flat 64 KiB bytearray for vector runs.
+
+    I/O ports are driven from the SingleStepTests vector ``ports`` arrays:
+    :meth:`read_port` consumes ``(addr, value)`` inputs in the order the
+    oracle performed them (raising if the address does not match or no input
+    remains), and :meth:`write_port` records every write so
+    :func:`run_test_case` can compare them against the expected outputs.
+    """
 
     def __init__(self) -> None:
         super().__init__()
         self.memory = bytearray(0x10000)
+        #: Queue of ``(addr, value)`` port reads supplied by the vector.
+        self.port_inputs: list[tuple[int, int]] = []
+        #: Recorded ``(addr, value)`` port writes, in execution order.
+        self.port_outputs: list[tuple[int, int]] = []
 
     def read_byte(self, addr: int) -> int:
         return self.memory[addr & 0xFFFF]
 
     def write_byte(self, addr: int, value: int) -> None:
         self.memory[addr & 0xFFFF] = value & 0xFF
+
+    def read_port(self, addr: int) -> int:
+        if not self.port_inputs:
+            raise AssertionError(
+                f"unexpected I/O port read at 0x{addr & 0xFFFF:04X}: "
+                "the vector provides no port input for this instruction"
+            )
+        expected_addr, value = self.port_inputs.pop(0)
+        if expected_addr != addr & 0xFFFF:
+            raise AssertionError(
+                f"I/O port read address mismatch: expected 0x{expected_addr:04X} "
+                f"(vector order), CPU read 0x{addr & 0xFFFF:04X}"
+            )
+        return value
+
+    def write_port(self, addr: int, value: int) -> None:
+        self.port_outputs.append((addr & 0xFFFF, value & 0xFF))
 
 
 class OpcodeNotImplementedError(NotImplementedError):
@@ -228,20 +262,94 @@ def _not_implemented_message(opcode: int | None, pc: int | None, exc: NotImpleme
     return f"opcode {opcode_text}{location} is not implemented ({exc})"
 
 
+def _port_entries(ports: object) -> list[tuple[int, int, str]]:
+    """Validate a vector ``ports`` list and return ``(addr, value, direction)`` triples.
+
+    Every SingleStepTests I/O vector carries a top-level ``ports`` array of
+    ``[addr, value, direction]`` entries, ``direction`` being ``"r"`` for a
+    port read the oracle performed or ``"w"`` for a port write it recorded.
+
+    Raises:
+        ValueError: if ``ports`` is not a list or an entry is malformed.
+    """
+    if not isinstance(ports, list):
+        raise ValueError(
+            f"'ports' must be a list of [addr, value, direction] triples, "
+            f"got {type(ports).__name__}"
+        )
+    entries: list[tuple[int, int, str]] = []
+    for entry in ports:
+        try:
+            addr, value, direction = entry
+        except (TypeError, ValueError) as exc:
+            raise ValueError(
+                f"invalid port entry {entry!r}: expected a [addr, value, direction] triple"
+            ) from exc
+        if not isinstance(addr, int) or not isinstance(value, int) or direction not in ("r", "w"):
+            raise ValueError(
+                f"invalid port entry {entry!r}: addr and value must be ints and "
+                "direction must be 'r' or 'w'"
+            )
+        entries.append((addr, value, direction))
+    return entries
+
+
+def _load_port_inputs(cpu: VectorCPU, ports: object) -> None:
+    """Queue the vector's ``"r"`` port entries so :meth:`VectorCPU.read_port` can serve them."""
+    for addr, value, direction in _port_entries(ports):
+        if direction == "r":
+            cpu.port_inputs.append((addr, value))
+
+
+def _verify_port_outputs(cpu: VectorCPU, ports: object) -> None:
+    """Assert the CPU's port writes match the vector's ``"w"`` entries.
+
+    Also fails when a port input the vector supplied was never read, which
+    means the CPU skipped an I/O access the oracle performed.
+
+    Raises:
+        AssertionError: listing the expected vs actual port writes, or naming
+            the unread port.
+    """
+    expected = [
+        (addr, value) for addr, value, direction in _port_entries(ports) if direction == "w"
+    ]
+    if cpu.port_outputs != expected:
+        expected_text = ", ".join(f"0x{addr:04X}<-0x{value:02X}" for addr, value in expected)
+        actual_text = ", ".join(f"0x{addr:04X}<-0x{value:02X}" for addr, value in cpu.port_outputs)
+        raise AssertionError(
+            "I/O port output mismatch:\n"
+            f"  expected: {expected_text or '(none)'}\n"
+            f"  actual:   {actual_text or '(none)'}"
+        )
+    if cpu.port_inputs:
+        addr, _ = cpu.port_inputs[0]
+        raise AssertionError(
+            f"missing I/O port read: the vector supplies a port input at 0x{addr:04X} "
+            "but the CPU never read it"
+        )
+
+
 def run_test_case(case: dict) -> dict:
     """Run one vector test case and return the final register/RAM state.
 
-    Sets up the CPU from ``case["initial"]``, calls ``decode_and_execute()``
-    exactly once, and returns a dict in the same shape as the vector
-    ``final`` field: every register from :data:`REGISTER_FIELDS` plus a
-    ``ram`` list of ``[addr, value]`` pairs for the addresses recorded in the
-    case's expected final state (the address set the SingleStepTests generator
-    documents for that instruction).
+    Sets up the CPU from ``case["initial"]``, feeds the port reads listed in
+    the case's top-level ``ports`` array (if any) to the I/O bus, calls
+    ``decode_and_execute()`` exactly once, verifies the port writes the CPU
+    performed against the ``"w"`` entries, and returns a dict in the same
+    shape as the vector ``final`` field: every register from
+    :data:`REGISTER_FIELDS` plus a ``ram`` list of ``[addr, value]`` pairs
+    for the addresses recorded in the case's expected final state (the
+    address set the SingleStepTests generator documents for that
+    instruction).
 
     Raises:
         OpcodeNotImplementedError: if ``decode_and_execute`` raises
             ``NotImplementedError``; the message names the opcode and PC, and
             the exception carries ``opcode``/``pc`` attributes.
+        AssertionError: if a port write does not match the vector's expected
+            ``"w"`` entry, a port read addresses a port the vector did not
+            supply, or a supplied port input was never consumed.
         TypeError/ValueError: if ``case`` is malformed or the initial state is
             invalid (see :func:`setup_cpu`).
     """
@@ -254,6 +362,7 @@ def run_test_case(case: dict) -> dict:
             )
 
     cpu = setup_cpu(case["initial"])
+    _load_port_inputs(cpu, case.get("ports", []))
     try:
         cpu.decode_and_execute()
     except NotImplementedError as exc:
@@ -263,6 +372,7 @@ def run_test_case(case: dict) -> dict:
             opcode=opcode,
             pc=pc,
         ) from exc
+    _verify_port_outputs(cpu, case.get("ports", []))
     return _snapshot_state(cpu, case["final"])
 
 

@@ -1058,6 +1058,8 @@ class Z80CPU(ABC):
             return self._op_rst(opcode)
         if opcode == 0xE9:
             return self._op_jp_hl()
+        if opcode == 0xEB:
+            return self._op_ex_de_hl()
         raise NotImplementedError(
             f"unhandled opcode 0x{opcode:02X} at PC 0x{(self.pc - 1) & 0xFFFF:04X}"
         )
@@ -1695,6 +1697,21 @@ class Z80CPU(ABC):
     def _op_jp_hl(self) -> int:
         """JP (HL) (0xE9): ``PC <- HL``; WZ is not affected."""
         self.pc = self._hl()
+        self._update_q(False)
+        return 4
+
+    def _op_ex_de_hl(self) -> int:
+        """EX DE,HL (0xEB): swap the DE and HL register pairs.
+
+        A pure register exchange: F and WZ (MEMPTR) are untouched and no
+        memory is accessed; since the instruction does not write the F
+        register, Q is cleared.
+        """
+        de = self._de()
+        self.d = self.h
+        self.e = self.l
+        self.h = (de >> 8) & 0xFF
+        self.l = de & 0xFF
         self._update_q(False)
         return 4
 

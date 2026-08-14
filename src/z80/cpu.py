@@ -21,7 +21,8 @@ input/output group (IN A,(n), OUT (n),A, IN r,(C), IN (C), OUT (C),r,
 OUT (C),0, INI, IND, INIR, INDR, OUTI, OUTD, OTIR, OTDR), and the
 jump/call/return/restart group (JP nn, JP cc,nn, JP (HL), JR e, JR cc,e,
 CALL nn, CALL cc,nn, RET, RET cc, RETI, RETN, RST p, with RETI/RETN
-restoring IFF1 from IFF2);
+restoring IFF1 from IFF2), together with the DD/FD index-prefix family
+(ADD IX/IY,rr, LD IX/IY,nn, INC/DEC IX/IY, POP/PUSH IX/IY and JP (IX/IY));
 all other opcodes raise ``NotImplementedError`` until later tasks.
 
 Public interface
@@ -40,8 +41,8 @@ Public interface
     * ``decode_and_execute()`` -- fetches the opcode at ``pc``, advances
       ``pc``, dispatches it, and returns the T-state count.  Handles the
       8-bit load, ALU, CB rotate/shift, ED RLD/RRD, exchange, block
-      transfer/search and input/output groups; raises ``NotImplementedError``
-      for opcodes that are not implemented yet.
+      transfer/search, input/output and DD/FD index-prefix groups; raises
+      ``NotImplementedError`` for opcodes that are not implemented yet.
 
 ``Flags``
     The F register as an object: documented flags ``s``, ``z``, ``h``,
@@ -318,6 +319,8 @@ class Z80CPU(ABC):
             return self._execute_cb(self._fetch_byte())
         if opcode == 0xED:
             return self._execute_ed(self._fetch_byte())
+        if opcode in (0xDD, 0xFD):
+            return self._execute_index(opcode, self._fetch_byte())
         return self._execute_main(opcode)
 
     def _fetch_byte(self) -> int:
@@ -1124,6 +1127,106 @@ class Z80CPU(ABC):
             return self._op_otdr()
         raise NotImplementedError(
             f"unhandled ED opcode 0x{opcode:02X} at PC 0x{(self.pc - 2) & 0xFFFF:04X}"
+        )
+
+    # ------------------------------------------------------------------
+    # IX/IY index-prefix group (DD/FD 09/19/29/39, 21, 23, 2B, E1, E5, E9)
+    # ------------------------------------------------------------------
+    # The ordinary-program DD/FD family audited by audit-index-prefix-family:
+    # ADD IX/IY,rr, LD IX/IY,nn, INC/DEC IX/IY, POP/PUSH IX/IY and JP (IX/IY).
+    # ADD mirrors ADD HL,rr (H/N/C/X/Y recomputed, S/Z/PV preserved, WZ <- old
+    # index + 1, Q latches the new F) at 15 T-states; every other member only
+    # touches its register/stack/PC and clears Q.  DDCB/FDCB indexed-bit
+    # instructions and the remaining DD/FD sub-opcodes stay unimplemented.
+
+    def _get_index(self, prefix: int) -> int:
+        """Return the index register selected by a DD/FD prefix."""
+        return self.ix if prefix == 0xDD else self.iy
+
+    def _set_index(self, prefix: int, value: int) -> None:
+        """Write the index register selected by a DD/FD prefix (16-bit wrap)."""
+        value &= 0xFFFF
+        if prefix == 0xDD:
+            self.ix = value
+        else:
+            self.iy = value
+
+    def _op_add_index_rr(self, prefix: int, sub_opcode: int) -> int:
+        """ADD IX/IY,rr (DD/FD 09/19/29/39): H/N/C/X/Y only; S/Z/PV preserved."""
+        pair_index = (sub_opcode >> 4) & 0x03
+        index = self._get_index(prefix)
+        # ADD IX,IX / ADD IY,IY is a self-add; otherwise add the BC/DE/HL pair.
+        value = index if pair_index == 2 else self._read_pair(pair_index)
+        self.wz = (index + 1) & 0xFFFF
+        result = index + value
+        self.f.c = 1 if result > 0xFFFF else 0
+        result &= 0xFFFF
+        self.f.n = 0
+        self.f.h = ((index ^ value ^ result) & 0x1000) >> 12
+        self.f.set_xy((result >> 8) & 0xFF)
+        self._set_index(prefix, result)
+        self._update_q(True)
+        return 15
+
+    def _op_ld_index_nn(self, prefix: int) -> int:
+        """LD IX/IY,nn (DD/FD 21): load only; flags untouched, Q cleared."""
+        self._set_index(prefix, self._read_operand_word())
+        self._update_q(False)
+        return 14
+
+    def _op_inc_index(self, prefix: int) -> int:
+        """INC IX/IY (DD/FD 23): index + 1; flags untouched, Q cleared."""
+        self._set_index(prefix, self._get_index(prefix) + 1)
+        self._update_q(False)
+        return 10
+
+    def _op_dec_index(self, prefix: int) -> int:
+        """DEC IX/IY (DD/FD 2B): index - 1; flags untouched, Q cleared."""
+        self._set_index(prefix, self._get_index(prefix) - 1)
+        self._update_q(False)
+        return 10
+
+    def _op_pop_index(self, prefix: int) -> int:
+        """POP IX/IY (DD/FD E1): index <- (SP); flags untouched, Q cleared."""
+        self._set_index(prefix, self._pop_word())
+        self._update_q(False)
+        return 14
+
+    def _op_push_index(self, prefix: int) -> int:
+        """PUSH IX/IY (DD/FD E5): (SP) <- index; flags untouched, Q cleared."""
+        self._push_word(self._get_index(prefix))
+        self._update_q(False)
+        return 15
+
+    def _op_jp_index(self, prefix: int) -> int:
+        """JP (IX/IY) (DD/FD E9): PC <- index; flags/Q/WZ untouched."""
+        self.pc = self._get_index(prefix)
+        self._update_q(False)
+        return 8
+
+    def _execute_index(self, prefix: int, sub_opcode: int) -> int:
+        """Dispatch one DD/FD-prefixed index-register opcode."""
+        if sub_opcode in (0x09, 0x19, 0x29, 0x39):
+            return self._op_add_index_rr(prefix, sub_opcode)
+        if sub_opcode == 0x21:
+            return self._op_ld_index_nn(prefix)
+        if sub_opcode == 0x23:
+            return self._op_inc_index(prefix)
+        if sub_opcode == 0x2B:
+            return self._op_dec_index(prefix)
+        if sub_opcode == 0xE1:
+            return self._op_pop_index(prefix)
+        if sub_opcode == 0xE5:
+            return self._op_push_index(prefix)
+        if sub_opcode == 0xE9:
+            return self._op_jp_index(prefix)
+        # Restore PC to point at the sub-opcode byte: an unimplemented DD/FD
+        # prefix consumes exactly one byte, exactly as the bare 0xDD/0xFD
+        # opcode did before the index family existed.
+        prefix_addr = (self.pc - 2) & 0xFFFF
+        self.pc = (prefix_addr + 1) & 0xFFFF
+        raise NotImplementedError(
+            f"unhandled DD/FD opcode 0x{sub_opcode:02X} at PC 0x{prefix_addr:04X}"
         )
 
     def _op_halt(self) -> int:

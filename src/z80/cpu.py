@@ -22,7 +22,8 @@ OUT (C),0, INI, IND, INIR, INDR, OUTI, OUTD, OTIR, OTDR), and the
 jump/call/return/restart group (JP nn, JP cc,nn, JP (HL), JR e, JR cc,e,
 CALL nn, CALL cc,nn, RET, RET cc, RETI, RETN, RST p, with RETI/RETN
 restoring IFF1 from IFF2), together with the DD/FD index-prefix family
-(ADD IX/IY,rr, LD IX/IY,nn, INC/DEC IX/IY, POP/PUSH IX/IY and JP (IX/IY));
+(ADD IX/IY,rr, LD IX/IY,nn, INC/DEC IX/IY, INC/DEC (IX+d)/(IY+d),
+POP/PUSH IX/IY and JP (IX/IY));
 all other opcodes raise ``NotImplementedError`` until later tasks.
 
 Public interface
@@ -1130,14 +1131,19 @@ class Z80CPU(ABC):
         )
 
     # ------------------------------------------------------------------
-    # IX/IY index-prefix group (DD/FD 09/19/29/39, 21, 23, 2B, E1, E5, E9)
+    # IX/IY index-prefix group (DD/FD 09/19/29/39, 21, 23, 2B, 34, 35, E1,
+    # E5, E9)
     # ------------------------------------------------------------------
     # The ordinary-program DD/FD family audited by audit-index-prefix-family:
-    # ADD IX/IY,rr, LD IX/IY,nn, INC/DEC IX/IY, POP/PUSH IX/IY and JP (IX/IY).
+    # ADD IX/IY,rr, LD IX/IY,nn, INC/DEC IX/IY, INC/DEC (IX+d)/(IY+d),
+    # POP/PUSH IX/IY and JP (IX/IY).
     # ADD mirrors ADD HL,rr (H/N/C/X/Y recomputed, S/Z/PV preserved, WZ <- old
     # index + 1, Q latches the new F) at 15 T-states; every other member only
-    # touches its register/stack/PC and clears Q.  DDCB/FDCB indexed-bit
-    # instructions and the remaining DD/FD sub-opcodes stay unimplemented.
+    # touches its register/stack/PC and clears Q, except INC/DEC (IX+d)/(IY+d)
+    # which read a signed displacement, leave the effective address in WZ,
+    # apply the same S/Z/H/PV/N/X/Y flags as INC/DEC (HL) (C preserved) and
+    # latch Q at 23 T-states.  DDCB/FDCB indexed-bit instructions and the
+    # remaining DD/FD sub-opcodes stay unimplemented.
 
     def _get_index(self, prefix: int) -> int:
         """Return the index register selected by a DD/FD prefix."""
@@ -1204,6 +1210,35 @@ class Z80CPU(ABC):
         self._update_q(False)
         return 8
 
+    def _index_displacement_addr(self, prefix: int) -> int:
+        """Effective address of an (IX+d)/(IY+d) operand; WZ <- effective address.
+
+        Reads the signed displacement byte (the third instruction byte, so no
+        refresh increment) and combines it with the prefix-selected index
+        register, wrapping at 16 bits.  Indexed ``(IX+d)``/``(IY+d)`` forms
+        leave the computed address in WZ, as the SingleStepTests oracle models.
+        """
+        displacement = self._read_operand_byte()
+        if displacement >= 0x80:
+            displacement -= 0x100
+        addr = (self._get_index(prefix) + displacement) & 0xFFFF
+        self.wz = addr
+        return addr
+
+    def _op_inc_index_mem(self, prefix: int) -> int:
+        """INC (IX+d) / INC (IY+d) (DD/FD 34): target +1, INC flags, 23 T-states."""
+        addr = self._index_displacement_addr(prefix)
+        self.write_byte(addr, self._inc(self.read_byte(addr)))
+        self._update_q(True)
+        return 23
+
+    def _op_dec_index_mem(self, prefix: int) -> int:
+        """DEC (IX+d) / DEC (IY+d) (DD/FD 35): target -1, DEC flags, 23 T-states."""
+        addr = self._index_displacement_addr(prefix)
+        self.write_byte(addr, self._dec(self.read_byte(addr)))
+        self._update_q(True)
+        return 23
+
     def _execute_index(self, prefix: int, sub_opcode: int) -> int:
         """Dispatch one DD/FD-prefixed index-register opcode."""
         if sub_opcode in (0x09, 0x19, 0x29, 0x39):
@@ -1214,6 +1249,10 @@ class Z80CPU(ABC):
             return self._op_inc_index(prefix)
         if sub_opcode == 0x2B:
             return self._op_dec_index(prefix)
+        if sub_opcode == 0x34:
+            return self._op_inc_index_mem(prefix)
+        if sub_opcode == 0x35:
+            return self._op_dec_index_mem(prefix)
         if sub_opcode == 0xE1:
             return self._op_pop_index(prefix)
         if sub_opcode == 0xE5:

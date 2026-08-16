@@ -1132,12 +1132,12 @@ class Z80CPU(ABC):
 
     # ------------------------------------------------------------------
     # IX/IY index-prefix group (DD/FD 09/19/29/39, 21, 23, 2B, 34, 35, 46,
-    # 70, 77, 7E, E1, E5, E9)
+    # 4E, 56, 5E, 66, 6E, 70, 75, 77, 7E, E1, E5, E9)
     # ------------------------------------------------------------------
     # The ordinary-program DD/FD family audited by audit-index-prefix-family:
     # ADD IX/IY,rr, LD IX/IY,nn, INC/DEC IX/IY, INC/DEC (IX+d)/(IY+d),
-    # LD r,(IX/IY+d) (B/A) and LD (IX/IY+d),r (B/A), POP/PUSH IX/IY and
-    # JP (IX/IY).
+    # LD r,(IX/IY+d) (B/C/D/E/H/L/A) and LD (IX/IY+d),r (B/L/A), POP/PUSH
+    # IX/IY and JP (IX/IY).
     # ADD mirrors ADD HL,rr (H/N/C/X/Y recomputed, S/Z/PV preserved, WZ <- old
     # index + 1, Q latches the new F) at 15 T-states; every other member only
     # touches its register/stack/PC and clears Q, except INC/DEC (IX+d)/(IY+d)
@@ -1246,7 +1246,7 @@ class Z80CPU(ABC):
 
         The destination register is the 3-bit field shared with the 0x40-0x7F
         main block; ``_execute_index`` dispatches the 0x46 (B), 0x4E (C),
-        0x56 (D), 0x5E (E), 0x66 (H) and 0x7E (A) forms.  The signed
+        0x56 (D), 0x5E (E), 0x66 (H), 0x6E (L) and 0x7E (A) forms.  The signed
         displacement is consumed by
         :meth:`_index_displacement_addr`, which also leaves the effective
         address in WZ, and the index register itself is never modified.
@@ -1261,8 +1261,8 @@ class Z80CPU(ABC):
         """LD (IX+d),r / LD (IY+d),r (DD/FD 70/77): 19 T-states, flags untouched.
 
         The source register is the 3-bit field shared with the 0x40-0x7F main
-        block; ``_execute_index`` dispatches only the 0x70 (B) and 0x77 (A)
-        forms.  The signed displacement is consumed by
+        block; ``_execute_index`` dispatches the 0x70 (B), 0x75 (L) and 0x77
+        (A) forms.  The signed displacement is consumed by
         :meth:`_index_displacement_addr`, which also leaves the effective
         address in WZ, and neither the index register nor the source register
         is modified.
@@ -1287,9 +1287,9 @@ class Z80CPU(ABC):
             return self._op_inc_index_mem(prefix)
         if sub_opcode == 0x35:
             return self._op_dec_index_mem(prefix)
-        if sub_opcode in (0x46, 0x4E, 0x56, 0x5E, 0x66, 0x7E):
+        if sub_opcode in (0x46, 0x4E, 0x56, 0x5E, 0x66, 0x6E, 0x7E):
             return self._op_ld_r_index_mem(prefix, sub_opcode)
-        if sub_opcode in (0x70, 0x77):
+        if sub_opcode in (0x70, 0x75, 0x77):
             return self._op_ld_index_mem_r(prefix, sub_opcode)
         if sub_opcode == 0xE1:
             return self._op_pop_index(prefix)

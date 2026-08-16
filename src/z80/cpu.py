@@ -1241,11 +1241,13 @@ class Z80CPU(ABC):
         return 23
 
     def _op_ld_r_index_mem(self, prefix: int, sub_opcode: int) -> int:
-        """LD r,(IX+d) / LD r,(IY+d) (DD/FD 46/7E): 19 T-states, flags untouched.
+        """LD r,(IX+d) / LD r,(IY+d) (DD/FD 46/4E/56/5E/66/7E): 19 T-states,
+        flags untouched.
 
         The destination register is the 3-bit field shared with the 0x40-0x7F
-        main block; ``_execute_index`` dispatches only the 0x46 (B) and 0x7E
-        (A) forms.  The signed displacement is consumed by
+        main block; ``_execute_index`` dispatches the 0x46 (B), 0x4E (C),
+        0x56 (D), 0x5E (E), 0x66 (H) and 0x7E (A) forms.  The signed
+        displacement is consumed by
         :meth:`_index_displacement_addr`, which also leaves the effective
         address in WZ, and the index register itself is never modified.
         """
@@ -1285,7 +1287,7 @@ class Z80CPU(ABC):
             return self._op_inc_index_mem(prefix)
         if sub_opcode == 0x35:
             return self._op_dec_index_mem(prefix)
-        if sub_opcode in (0x46, 0x4E, 0x56, 0x7E):
+        if sub_opcode in (0x46, 0x4E, 0x56, 0x5E, 0x66, 0x7E):
             return self._op_ld_r_index_mem(prefix, sub_opcode)
         if sub_opcode in (0x70, 0x77):
             return self._op_ld_index_mem_r(prefix, sub_opcode)

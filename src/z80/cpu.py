@@ -1285,7 +1285,7 @@ class Z80CPU(ABC):
             return self._op_inc_index_mem(prefix)
         if sub_opcode == 0x35:
             return self._op_dec_index_mem(prefix)
-        if sub_opcode in (0x46, 0x7E):
+        if sub_opcode in (0x46, 0x4E, 0x56, 0x7E):
             return self._op_ld_r_index_mem(prefix, sub_opcode)
         if sub_opcode in (0x70, 0x77):
             return self._op_ld_index_mem_r(prefix, sub_opcode)

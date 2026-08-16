@@ -23,7 +23,7 @@ jump/call/return/restart group (JP nn, JP cc,nn, JP (HL), JR e, JR cc,e,
 CALL nn, CALL cc,nn, RET, RET cc, RETI, RETN, RST p, with RETI/RETN
 restoring IFF1 from IFF2), together with the DD/FD index-prefix family
 (ADD IX/IY,rr, LD IX/IY,nn, INC/DEC IX/IY, INC/DEC (IX+d)/(IY+d),
-POP/PUSH IX/IY and JP (IX/IY));
+LD (IX+d),n / LD (IY+d),n, POP/PUSH IX/IY and JP (IX/IY));
 all other opcodes raise ``NotImplementedError`` until later tasks.
 
 Public interface
@@ -1273,6 +1273,22 @@ class Z80CPU(ABC):
         self._update_q(False)
         return 19
 
+    def _op_ld_index_mem_n(self, prefix: int) -> int:
+        """LD (IX+d),n / LD (IY+d),n (DD/FD 36): 19 T-states, flags untouched.
+
+        The signed displacement is consumed by
+        :meth:`_index_displacement_addr`, which also leaves the effective
+        address in WZ; the immediate byte is then fetched via
+        :meth:`_read_operand_byte` (no refresh increment, exactly like other
+        immediate operands) and stored at that address.  Neither the index
+        register nor the F register is modified, so Q is cleared.
+        """
+        addr = self._index_displacement_addr(prefix)
+        value = self._read_operand_byte()
+        self.write_byte(addr, value)
+        self._update_q(False)
+        return 19
+
     def _execute_index(self, prefix: int, sub_opcode: int) -> int:
         """Dispatch one DD/FD-prefixed index-register opcode."""
         if sub_opcode in (0x09, 0x19, 0x29, 0x39):
@@ -1287,6 +1303,8 @@ class Z80CPU(ABC):
             return self._op_inc_index_mem(prefix)
         if sub_opcode == 0x35:
             return self._op_dec_index_mem(prefix)
+        if sub_opcode == 0x36:
+            return self._op_ld_index_mem_n(prefix)
         if sub_opcode in (0x46, 0x4E, 0x56, 0x5E, 0x66, 0x6E, 0x7E):
             return self._op_ld_r_index_mem(prefix, sub_opcode)
         if sub_opcode in (0x70, 0x75, 0x77):

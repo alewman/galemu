@@ -23,7 +23,8 @@ jump/call/return/restart group (JP nn, JP cc,nn, JP (HL), JR e, JR cc,e,
 CALL nn, CALL cc,nn, RET, RET cc, RETI, RETN, RST p, with RETI/RETN
 restoring IFF1 from IFF2), together with the DD/FD index-prefix family
 (ADD IX/IY,rr, LD IX/IY,nn, INC/DEC IX/IY, INC/DEC (IX+d)/(IY+d),
-LD (IX+d),n / LD (IY+d),n, ADD A,(IX+d) / ADD A,(IY+d), POP/PUSH
+LD (IX+d),n / LD (IY+d),n, ADD A,(IX+d) / ADD A,(IY+d),
+SUB A,(IX+d) / SUB A,(IY+d), POP/PUSH
 IX/IY and JP (IX/IY));
 all other opcodes raise ``NotImplementedError`` until later tasks.
 
@@ -1305,6 +1306,21 @@ class Z80CPU(ABC):
         self._update_q(True)
         return 19
 
+    def _op_sub_a_index_mem(self, prefix: int) -> int:
+        """SUB A,(IX+d) / SUB A,(IY+d) (DD/FD 96): SUB flags, 19 T-states.
+
+        The signed displacement is consumed by
+        :meth:`_index_displacement_addr`, which also leaves the effective
+        address in WZ; the addressed byte is then fed to the ordinary SUB
+        helper (:meth:`_alu_a` group 2, i.e. ``_sub(A, value, 0)``) exactly
+        like SUB A,(HL), so the full S/Z/H/PV/N/C/X/Y flag set, the Q latch
+        and the untouched index register follow the audited SUB path.
+        """
+        addr = self._index_displacement_addr(prefix)
+        self._alu_a(2, self.read_byte(addr))
+        self._update_q(True)
+        return 19
+
     def _execute_index(self, prefix: int, sub_opcode: int) -> int:
         """Dispatch one DD/FD-prefixed index-register opcode."""
         if sub_opcode in (0x09, 0x19, 0x29, 0x39):
@@ -1327,6 +1343,8 @@ class Z80CPU(ABC):
             return self._op_ld_index_mem_r(prefix, sub_opcode)
         if sub_opcode == 0x86:
             return self._op_add_a_index_mem(prefix)
+        if sub_opcode == 0x96:
+            return self._op_sub_a_index_mem(prefix)
         if sub_opcode == 0xE1:
             return self._op_pop_index(prefix)
         if sub_opcode == 0xE5:

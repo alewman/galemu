@@ -1131,12 +1131,13 @@ class Z80CPU(ABC):
         )
 
     # ------------------------------------------------------------------
-    # IX/IY index-prefix group (DD/FD 09/19/29/39, 21, 23, 2B, 34, 35, E1,
-    # E5, E9)
+    # IX/IY index-prefix group (DD/FD 09/19/29/39, 21, 23, 2B, 34, 35, 46,
+    # 70, 77, 7E, E1, E5, E9)
     # ------------------------------------------------------------------
     # The ordinary-program DD/FD family audited by audit-index-prefix-family:
     # ADD IX/IY,rr, LD IX/IY,nn, INC/DEC IX/IY, INC/DEC (IX+d)/(IY+d),
-    # POP/PUSH IX/IY and JP (IX/IY).
+    # LD r,(IX/IY+d) (B/A) and LD (IX/IY+d),r (B/A), POP/PUSH IX/IY and
+    # JP (IX/IY).
     # ADD mirrors ADD HL,rr (H/N/C/X/Y recomputed, S/Z/PV preserved, WZ <- old
     # index + 1, Q latches the new F) at 15 T-states; every other member only
     # touches its register/stack/PC and clears Q, except INC/DEC (IX+d)/(IY+d)
@@ -1254,6 +1255,22 @@ class Z80CPU(ABC):
         self._update_q(False)
         return 19
 
+    def _op_ld_index_mem_r(self, prefix: int, sub_opcode: int) -> int:
+        """LD (IX+d),r / LD (IY+d),r (DD/FD 70/77): 19 T-states, flags untouched.
+
+        The source register is the 3-bit field shared with the 0x40-0x7F main
+        block; ``_execute_index`` dispatches only the 0x70 (B) and 0x77 (A)
+        forms.  The signed displacement is consumed by
+        :meth:`_index_displacement_addr`, which also leaves the effective
+        address in WZ, and neither the index register nor the source register
+        is modified.
+        """
+        src = sub_opcode & 0x07
+        addr = self._index_displacement_addr(prefix)
+        self.write_byte(addr, self._read_reg(src))
+        self._update_q(False)
+        return 19
+
     def _execute_index(self, prefix: int, sub_opcode: int) -> int:
         """Dispatch one DD/FD-prefixed index-register opcode."""
         if sub_opcode in (0x09, 0x19, 0x29, 0x39):
@@ -1270,6 +1287,8 @@ class Z80CPU(ABC):
             return self._op_dec_index_mem(prefix)
         if sub_opcode in (0x46, 0x7E):
             return self._op_ld_r_index_mem(prefix, sub_opcode)
+        if sub_opcode in (0x70, 0x77):
+            return self._op_ld_index_mem_r(prefix, sub_opcode)
         if sub_opcode == 0xE1:
             return self._op_pop_index(prefix)
         if sub_opcode == 0xE5:

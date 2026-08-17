@@ -24,7 +24,8 @@ CALL nn, CALL cc,nn, RET, RET cc, RETI, RETN, RST p, with RETI/RETN
 restoring IFF1 from IFF2), together with the DD/FD index-prefix family
 (ADD IX/IY,rr, LD IX/IY,nn, INC/DEC IX/IY, INC/DEC (IX+d)/(IY+d),
 LD (IX+d),n / LD (IY+d),n, ADD A,(IX+d) / ADD A,(IY+d),
-SUB A,(IX+d) / SUB A,(IY+d), POP/PUSH
+SUB A,(IX+d) / SUB A,(IY+d), AND A,(IX+d) / AND A,(IY+d),
+POP/PUSH
 IX/IY and JP (IX/IY));
 all other opcodes raise ``NotImplementedError`` until later tasks.
 
@@ -1134,12 +1135,12 @@ class Z80CPU(ABC):
 
     # ------------------------------------------------------------------
     # IX/IY index-prefix group (DD/FD 09/19/29/39, 21, 23, 2B, 34, 35, 46,
-    # 4E, 56, 5E, 66, 6E, 70, 75, 77, 7E, 86, 96, E1, E5, E9)
+    # 4E, 56, 5E, 66, 6E, 70, 75, 77, 7E, 86, 96, A6, E1, E5, E9)
     # ------------------------------------------------------------------
     # The ordinary-program DD/FD family audited by audit-index-prefix-family:
     # ADD IX/IY,rr, LD IX/IY,nn, INC/DEC IX/IY, INC/DEC (IX+d)/(IY+d),
     # LD r,(IX/IY+d) (B/C/D/E/H/L/A) and LD (IX/IY+d),r (B/L/A),
-    # ADD/SUB A,(IX/IY+d), POP/PUSH IX/IY and JP (IX/IY).
+    # ADD/SUB/AND A,(IX/IY+d), POP/PUSH IX/IY and JP (IX/IY).
     # ADD mirrors ADD HL,rr (H/N/C/X/Y recomputed, S/Z/PV preserved, WZ <- old
     # index + 1, Q latches the new F) at 15 T-states; every other member only
     # touches its register/stack/PC and clears Q, except INC/DEC (IX+d)/(IY+d)
@@ -1321,6 +1322,25 @@ class Z80CPU(ABC):
         self._update_q(True)
         return 19
 
+    def _op_and_a_index_mem(self, prefix: int) -> int:
+        """AND A,(IX+d) / AND A,(IY+d) (DD/FD A6): AND flags, 19 T-states.
+
+        The signed displacement is consumed by
+        :meth:`_index_displacement_addr`, which also leaves the effective
+        address in WZ; the addressed byte is then fed to the ordinary AND
+        helper (:meth:`_alu_a` group 4, i.e. ``_and(A, value)``) exactly
+        like AND A,(HL), so the full S/Z/H/PV/N/C/X/Y flag set, the Q latch
+        and the untouched index register follow the audited AND path.
+        Because AND writes the F register, Q latches the new F value
+        (``_update_q(True)``); the 19 T-states match the audited
+        indexed-memory family count (LD r,(IX/IY+d), LD (IX/IY+d),r and
+        ADD/SUB A,(IX/IY+d)).
+        """
+        addr = self._index_displacement_addr(prefix)
+        self._alu_a(4, self.read_byte(addr))
+        self._update_q(True)
+        return 19
+
     def _execute_index(self, prefix: int, sub_opcode: int) -> int:
         """Dispatch one DD/FD-prefixed index-register opcode."""
         if sub_opcode in (0x09, 0x19, 0x29, 0x39):
@@ -1349,6 +1369,12 @@ class Z80CPU(ABC):
         # exactly the seam confirmed for FD 96 SUB A,(IY+2)).
         if sub_opcode == 0x96:
             return self._op_sub_a_index_mem(prefix)
+        # AND A,(IX+d) / AND A,(IY+d): one prefix-parametric dispatch covers
+        # both DD A6 and FD A6, routing through the established indexed AND
+        # helper _op_and_a_index_mem (the FD prefix selects IY via _get_index,
+        # exactly the seam confirmed for DD A6 AND A,(IX+2)).
+        if sub_opcode == 0xA6:
+            return self._op_and_a_index_mem(prefix)
         if sub_opcode == 0xE1:
             return self._op_pop_index(prefix)
         if sub_opcode == 0xE5:

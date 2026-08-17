@@ -1307,6 +1307,21 @@ class Z80CPU(ABC):
         self._update_q(True)
         return 19
 
+    def _op_adc_a_index_mem(self, prefix: int) -> int:
+        """ADC A,(IX+d) / ADC A,(IY+d) (DD/FD 8E): ADC flags, 19 T-states.
+
+        The signed displacement is consumed by
+        :meth:`_index_displacement_addr`, which also leaves the effective
+        address in WZ; the addressed byte is then fed to the ordinary ADC
+        helper (:meth:`_alu_a` group 1, i.e. ``_add(A, value, F.C)``) exactly
+        like ADC A,(HL), so the full S/Z/H/PV/N/C/X/Y flag set, the Q latch
+        and the untouched index register follow the audited ADC path.
+        """
+        addr = self._index_displacement_addr(prefix)
+        self._alu_a(1, self.read_byte(addr))
+        self._update_q(True)
+        return 19
+
     def _op_sub_a_index_mem(self, prefix: int) -> int:
         """SUB A,(IX+d) / SUB A,(IY+d) (DD/FD 96): SUB flags, 19 T-states.
 
@@ -1420,6 +1435,15 @@ class Z80CPU(ABC):
             return self._op_ld_index_mem_r(prefix, sub_opcode)
         if sub_opcode == 0x86:
             return self._op_add_a_index_mem(prefix)
+        # ADC A,(IX+d) / ADC A,(IY+d): one prefix-parametric dispatch covers
+        # both DD 8E and FD 8E, routing through the established indexed ADC
+        # helper _op_adc_a_index_mem (the FD prefix selects IY via _get_index,
+        # and _index_displacement_addr consumes the signed displacement d --
+        # e.g. DD 8E 02 ADC A,(IX+2) / FD 8E 02 ADC A,(IY+2) -- leaving the
+        # effective address in WZ; the seam mirrors the sibling indexed
+        # ADD/SUB/AND/XOR/OR/CP helpers).
+        if sub_opcode == 0x8E:
+            return self._op_adc_a_index_mem(prefix)
         # SUB A,(IX+d) / SUB A,(IY+d): one prefix-parametric dispatch covers
         # both DD 96 and FD 96, routing through the established indexed SUB
         # helper _op_sub_a_index_mem (the FD prefix selects IY via _get_index,

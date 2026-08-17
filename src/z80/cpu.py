@@ -1134,12 +1134,12 @@ class Z80CPU(ABC):
 
     # ------------------------------------------------------------------
     # IX/IY index-prefix group (DD/FD 09/19/29/39, 21, 23, 2B, 34, 35, 46,
-    # 4E, 56, 5E, 66, 6E, 70, 75, 77, 7E, 86, E1, E5, E9)
+    # 4E, 56, 5E, 66, 6E, 70, 75, 77, 7E, 86, 96, E1, E5, E9)
     # ------------------------------------------------------------------
     # The ordinary-program DD/FD family audited by audit-index-prefix-family:
     # ADD IX/IY,rr, LD IX/IY,nn, INC/DEC IX/IY, INC/DEC (IX+d)/(IY+d),
     # LD r,(IX/IY+d) (B/C/D/E/H/L/A) and LD (IX/IY+d),r (B/L/A),
-    # ADD A,(IX/IY+d), POP/PUSH IX/IY and JP (IX/IY).
+    # ADD/SUB A,(IX/IY+d), POP/PUSH IX/IY and JP (IX/IY).
     # ADD mirrors ADD HL,rr (H/N/C/X/Y recomputed, S/Z/PV preserved, WZ <- old
     # index + 1, Q latches the new F) at 15 T-states; every other member only
     # touches its register/stack/PC and clears Q, except INC/DEC (IX+d)/(IY+d)
@@ -1343,6 +1343,10 @@ class Z80CPU(ABC):
             return self._op_ld_index_mem_r(prefix, sub_opcode)
         if sub_opcode == 0x86:
             return self._op_add_a_index_mem(prefix)
+        # SUB A,(IX+d) / SUB A,(IY+d): one prefix-parametric dispatch covers
+        # both DD 96 and FD 96, routing through the established indexed SUB
+        # helper _op_sub_a_index_mem (the FD prefix selects IY via _get_index,
+        # exactly the seam confirmed for FD 96 SUB A,(IY+2)).
         if sub_opcode == 0x96:
             return self._op_sub_a_index_mem(prefix)
         if sub_opcode == 0xE1:

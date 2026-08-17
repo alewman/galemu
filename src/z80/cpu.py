@@ -1379,6 +1379,25 @@ class Z80CPU(ABC):
         self._update_q(True)
         return 19
 
+    def _op_cp_a_index_mem(self, prefix: int) -> int:
+        """CP A,(IX+d) / CP A,(IY+d) (DD/FD BE): CP flags, 19 T-states.
+
+        The signed displacement is consumed by
+        :meth:`_index_displacement_addr`, which also leaves the effective
+        address in WZ; the addressed byte is then fed to the ordinary CP
+        helper (:meth:`_alu_a` group 7, i.e. ``_cp(A, value)``) exactly
+        like CP A,(HL), so the full S/Z/H/PV/N/C/X/Y flag set, the Q latch
+        and the untouched index register follow the audited CP path.
+        Because CP writes the F register, Q latches the new F value
+        (``_update_q(True)``); the 19 T-states match the audited
+        indexed-memory family count (LD r,(IX/IY+d), LD (IX/IY+d),r and
+        ADD/SUB/AND/XOR/OR A,(IX/IY+d)).
+        """
+        addr = self._index_displacement_addr(prefix)
+        self._alu_a(7, self.read_byte(addr))
+        self._update_q(True)
+        return 19
+
     def _execute_index(self, prefix: int, sub_opcode: int) -> int:
         """Dispatch one DD/FD-prefixed index-register opcode."""
         if sub_opcode in (0x09, 0x19, 0x29, 0x39):
@@ -1434,6 +1453,14 @@ class Z80CPU(ABC):
         # the FD B6 OR A,(IY+2) regression test).
         if sub_opcode == 0xB6:
             return self._op_or_a_index_mem(prefix)
+        # CP A,(IX+d) / CP A,(IY+d): one prefix-parametric dispatch covers
+        # both DD BE and FD BE, routing through the established indexed CP
+        # helper _op_cp_a_index_mem (the FD prefix selects IY via _get_index,
+        # and _index_displacement_addr consumes the signed displacement d --
+        # e.g. DD BE 02 CP A,(IX+2) -- leaving the effective address in WZ;
+        # the seam mirrors the sibling indexed ADD/SUB/AND/XOR/OR helpers).
+        if sub_opcode == 0xBE:
+            return self._op_cp_a_index_mem(prefix)
         if sub_opcode == 0xE1:
             return self._op_pop_index(prefix)
         if sub_opcode == 0xE5:

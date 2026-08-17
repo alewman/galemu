@@ -1372,7 +1372,10 @@ class Z80CPU(ABC):
         # AND A,(IX+d) / AND A,(IY+d): one prefix-parametric dispatch covers
         # both DD A6 and FD A6, routing through the established indexed AND
         # helper _op_and_a_index_mem (the FD prefix selects IY via _get_index,
-        # exactly the seam confirmed for DD A6 AND A,(IX+2)).
+        # and _index_displacement_addr consumes the signed displacement d --
+        # e.g. FD A6 02 AND A,(IY+2) -- leaving the effective address in WZ;
+        # the seam was confirmed for DD A6 AND A,(IX+2) and pinned for IY by
+        # the FD A6 AND A,(IY+2) regression test).
         if sub_opcode == 0xA6:
             return self._op_and_a_index_mem(prefix)
         if sub_opcode == 0xE1:

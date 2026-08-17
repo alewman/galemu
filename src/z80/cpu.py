@@ -1341,6 +1341,25 @@ class Z80CPU(ABC):
         self._update_q(True)
         return 19
 
+    def _op_xor_a_index_mem(self, prefix: int) -> int:
+        """XOR A,(IX+d) / XOR A,(IY+d) (DD/FD AE): XOR flags, 19 T-states.
+
+        The signed displacement is consumed by
+        :meth:`_index_displacement_addr`, which also leaves the effective
+        address in WZ; the addressed byte is then fed to the ordinary XOR
+        helper (:meth:`_alu_a` group 5, i.e. ``_xor(A, value)``) exactly
+        like XOR A,(HL), so the full S/Z/H/PV/N/C/X/Y flag set, the Q latch
+        and the untouched index register follow the audited XOR path.
+        Because XOR writes the F register, Q latches the new F value
+        (``_update_q(True)``); the 19 T-states match the audited
+        indexed-memory family count (LD r,(IX/IY+d), LD (IX/IY+d),r and
+        ADD/SUB/AND A,(IX/IY+d)).
+        """
+        addr = self._index_displacement_addr(prefix)
+        self._alu_a(5, self.read_byte(addr))
+        self._update_q(True)
+        return 19
+
     def _execute_index(self, prefix: int, sub_opcode: int) -> int:
         """Dispatch one DD/FD-prefixed index-register opcode."""
         if sub_opcode in (0x09, 0x19, 0x29, 0x39):
@@ -1378,6 +1397,15 @@ class Z80CPU(ABC):
         # the FD A6 AND A,(IY+2) regression test).
         if sub_opcode == 0xA6:
             return self._op_and_a_index_mem(prefix)
+        # XOR A,(IX+d) / XOR A,(IY+d): one prefix-parametric dispatch covers
+        # both DD AE and FD AE, routing through the established indexed XOR
+        # helper _op_xor_a_index_mem (the FD prefix selects IY via _get_index,
+        # and _index_displacement_addr consumes the signed displacement d --
+        # e.g. DD AE 02 XOR A,(IX+2) -- leaving the effective address in WZ;
+        # the seam was confirmed for DD AE XOR A,(IX+2) and pinned for IY by
+        # the FD AE XOR A,(IY+2) regression test).
+        if sub_opcode == 0xAE:
+            return self._op_xor_a_index_mem(prefix)
         if sub_opcode == 0xE1:
             return self._op_pop_index(prefix)
         if sub_opcode == 0xE5:

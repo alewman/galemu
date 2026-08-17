@@ -1337,25 +1337,6 @@ class Z80CPU(ABC):
         self._update_q(True)
         return 19
 
-    def _op_sbc_a_index_mem(self, prefix: int) -> int:
-        """SBC A,(IX+d) / SBC A,(IY+d) (DD/FD 9E): SBC flags, 19 T-states.
-
-        The signed displacement is consumed by
-        :meth:`_index_displacement_addr`, which also leaves the effective
-        address in WZ; the addressed byte is then fed to the ordinary SBC
-        helper (:meth:`_alu_a` group 3, i.e. ``_sub(A, value, F.C)``) exactly
-        like SBC A,(HL), so the full S/Z/H/PV/N/C/X/Y flag set, the Q latch
-        and the untouched index register follow the audited SBC path.
-        Because SBC writes the F register, Q latches the new F value
-        (``_update_q(True)``); the 19 T-states match the audited
-        indexed-memory family count (LD r,(IX/IY+d), LD (IX/IY+d),r and
-        ADD/ADC/SUB/AND/XOR/OR/CP A,(IX/IY+d)).
-        """
-        addr = self._index_displacement_addr(prefix)
-        self._alu_a(3, self.read_byte(addr))
-        self._update_q(True)
-        return 19
-
     def _op_and_a_index_mem(self, prefix: int) -> int:
         """AND A,(IX+d) / AND A,(IY+d) (DD/FD A6): AND flags, 19 T-states.
 
@@ -1469,15 +1450,6 @@ class Z80CPU(ABC):
         # exactly the seam confirmed for FD 96 SUB A,(IY+2)).
         if sub_opcode == 0x96:
             return self._op_sub_a_index_mem(prefix)
-        # SBC A,(IX+d) / SBC A,(IY+d): one prefix-parametric dispatch covers
-        # both DD 9E and FD 9E, routing through the established indexed SBC
-        # helper _op_sbc_a_index_mem (the FD prefix selects IY via _get_index,
-        # and _index_displacement_addr consumes the signed displacement d --
-        # e.g. DD 9E 02 SBC A,(IX+2) / FD 9E 02 SBC A,(IY+2) -- leaving the
-        # effective address in WZ; the seam mirrors the sibling indexed
-        # ADD/ADC/SUB/AND/XOR/OR/CP helpers).
-        if sub_opcode == 0x9E:
-            return self._op_sbc_a_index_mem(prefix)
         # AND A,(IX+d) / AND A,(IY+d): one prefix-parametric dispatch covers
         # both DD A6 and FD A6, routing through the established indexed AND
         # helper _op_and_a_index_mem (the FD prefix selects IY via _get_index,

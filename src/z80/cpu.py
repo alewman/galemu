@@ -1261,11 +1261,12 @@ class Z80CPU(ABC):
         return 19
 
     def _op_ld_index_mem_r(self, prefix: int, sub_opcode: int) -> int:
-        """LD (IX+d),r / LD (IY+d),r (DD/FD 70/77): 19 T-states, flags untouched.
+        """LD (IX+d),r / LD (IY+d),r (DD/FD 70/71/75/77): 19 T-states, flags
+        untouched.
 
         The source register is the 3-bit field shared with the 0x40-0x7F main
-        block; ``_execute_index`` dispatches the 0x70 (B), 0x75 (L) and 0x77
-        (A) forms.  The signed displacement is consumed by
+        block; ``_execute_index`` dispatches the 0x70 (B), 0x71 (C), 0x75 (L)
+        and 0x77 (A) forms.  The signed displacement is consumed by
         :meth:`_index_displacement_addr`, which also leaves the effective
         address in WZ, and neither the index register nor the source register
         is modified.

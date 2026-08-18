@@ -1442,6 +1442,18 @@ class Z80CPU(ABC):
         # another 4, for 8 total (matching the dd 76 / fd 76 JSON vectors).
         if sub_opcode == 0x76:
             return self._op_halt() + 4
+        # DD 78 / FD 78 LD A,B: one shared prefix-ignored path routes both
+        # prefixed forms through the existing base register-load behavior
+        # (_op_ld_r_r with the plain 0x78 sub-opcode, the LD A,B form of the
+        # 0x40-0x7F block).  The prefix byte and the 0x78 sub-opcode were both
+        # fetched by decode_and_execute, so PC already points past both bytes
+        # and R has been bumped twice.  Neither form consumes a displacement
+        # byte and neither is an indexed-memory form: B and the index register
+        # are untouched, F and WZ are preserved (LD A,B never writes F, so Q
+        # is cleared), and the 4 T-states of the base register load are added
+        # to the 4 T-states of the ignored prefix fetch for 8 total.
+        if sub_opcode == 0x78:
+            return self._op_ld_r_r(0x78) + 4
         if sub_opcode in (0x09, 0x19, 0x29, 0x39):
             return self._op_add_index_rr(prefix, sub_opcode)
         if sub_opcode == 0x21:

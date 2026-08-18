@@ -1431,6 +1431,17 @@ class Z80CPU(ABC):
 
     def _execute_index(self, prefix: int, sub_opcode: int) -> int:
         """Dispatch one DD/FD-prefixed index-register opcode."""
+        # DD 76 / FD 76 HALT: one shared implementation unit routes both
+        # prefixed forms through the existing _op_halt behavior.  The prefix
+        # byte and the 0x76 sub-opcode were both fetched by
+        # decode_and_execute, so PC already points past both bytes and R has
+        # been bumped twice; _op_halt leaves F, WZ and the index register
+        # untouched, clears Q, and raises the halted flag.  No displacement
+        # byte is consumed and neither form is an indexed memory store.  The
+        # bare 0x76 HALT costs 4 T-states; the extra prefix-byte fetch adds
+        # another 4, for 8 total (matching the dd 76 / fd 76 JSON vectors).
+        if sub_opcode == 0x76:
+            return self._op_halt() + 4
         if sub_opcode in (0x09, 0x19, 0x29, 0x39):
             return self._op_add_index_rr(prefix, sub_opcode)
         if sub_opcode == 0x21:

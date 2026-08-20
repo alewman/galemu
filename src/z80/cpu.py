@@ -1863,6 +1863,58 @@ class Z80CPU(ABC):
         # of the ignored prefix fetch for 8 total.
         if sub_opcode == 0x8F:
             return self._op_alu_r(0x8F) + 4
+        # DD 90 / FD 90 SUB A,B: one shared prefix-ignored path routes both
+        # prefixed forms through the existing base ALU behavior (_op_alu_r
+        # with the plain 0x90 sub-opcode, the SUB A,B form of the 0x80-0xBF
+        # ALU block).  The prefix byte and the 0x90 sub-opcode were both
+        # fetched by decode_and_execute, so PC already points past both bytes
+        # and R has been bumped twice.  Neither form consumes a displacement
+        # byte and neither is an indexed-memory form (index 6 would be (HL),
+        # which 0x90 does not select): B and the index register are untouched,
+        # the SUB writes F so Q latches the new F value, WZ stays unchanged,
+        # and the 4 T-states of the base SUB A,B are added to the 4 T-states
+        # of the ignored prefix fetch for 8 total.
+        if sub_opcode == 0x90:
+            return self._op_alu_r(0x90) + 4
+        # DD 91 / FD 91 SUB A,C: one shared prefix-ignored path routes both
+        # prefixed forms through the existing base ALU behavior (_op_alu_r
+        # with the plain 0x91 sub-opcode, the SUB A,C form of the 0x80-0xBF
+        # ALU block).  The prefix byte and the 0x91 sub-opcode were both
+        # fetched by decode_and_execute, so PC already points past both bytes
+        # and R has been bumped twice.  Neither form consumes a displacement
+        # byte and neither is an indexed-memory form (index 6 would be (HL),
+        # which 0x91 does not select): C and the index register are untouched,
+        # the SUB writes F so Q latches the new F value, WZ stays unchanged,
+        # and the 4 T-states of the base SUB A,C are added to the 4 T-states
+        # of the ignored prefix fetch for 8 total.
+        if sub_opcode == 0x91:
+            return self._op_alu_r(0x91) + 4
+        # DD 92 / FD 92 SUB A,D: one shared prefix-ignored path routes both
+        # prefixed forms through the existing base ALU behavior (_op_alu_r
+        # with the plain 0x92 sub-opcode, the SUB A,D form of the 0x80-0xBF
+        # ALU block).  The prefix byte and the 0x92 sub-opcode were both
+        # fetched by decode_and_execute, so PC already points past both bytes
+        # and R has been bumped twice.  Neither form consumes a displacement
+        # byte and neither is an indexed-memory form (index 6 would be (HL),
+        # which 0x92 does not select): D and the index register are untouched,
+        # the SUB writes F so Q latches the new F value, WZ stays unchanged,
+        # and the 4 T-states of the base SUB A,D are added to the 4 T-states
+        # of the ignored prefix fetch for 8 total.
+        if sub_opcode == 0x92:
+            return self._op_alu_r(0x92) + 4
+        # DD 93 / FD 93 SUB A,E: one shared prefix-ignored path routes both
+        # prefixed forms through the existing base ALU behavior (_op_alu_r
+        # with the plain 0x93 sub-opcode, the SUB A,E form of the 0x80-0xBF
+        # ALU block).  The prefix byte and the 0x93 sub-opcode were both
+        # fetched by decode_and_execute, so PC already points past both bytes
+        # and R has been bumped twice.  Neither form consumes a displacement
+        # byte and neither is an indexed-memory form (index 6 would be (HL),
+        # which 0x93 does not select): E and the index register are untouched,
+        # the SUB writes F so Q latches the new F value, WZ stays unchanged,
+        # and the 4 T-states of the base SUB A,E are added to the 4 T-states
+        # of the ignored prefix fetch for 8 total.
+        if sub_opcode == 0x93:
+            return self._op_alu_r(0x93) + 4
         if sub_opcode in (0x09, 0x19, 0x29, 0x39):
             return self._op_add_index_rr(prefix, sub_opcode)
         if sub_opcode == 0x21:

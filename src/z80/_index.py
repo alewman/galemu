@@ -110,6 +110,16 @@ class IndexMixin:
         self._update_q(True)
         return 4
 
+    def _op_or_a_index_h(self, prefix: int) -> int:
+        self._alu_a(6, self._index_high_byte(prefix))
+        self._update_q(True)
+        return 4
+
+    def _op_or_a_index_l(self, prefix: int) -> int:
+        self._alu_a(6, self._index_low_byte(prefix))
+        self._update_q(True)
+        return 4
+
     def _op_inc_index(self, prefix: int) -> int:
         self._set_index(prefix, self._get_index(prefix) + 1)
         self._update_q(False)

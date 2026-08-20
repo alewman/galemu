@@ -21,10 +21,10 @@ input/output group (IN A,(n), OUT (n),A, IN r,(C), IN (C), OUT (C),r,
 OUT (C),0, INI, IND, INIR, INDR, OUTI, OUTD, OTIR, OTDR), and the
 jump/call/return/restart group (JP nn, JP cc,nn, JP (HL), JR e, JR cc,e,
 CALL nn, CALL cc,nn, RET, RET cc, RETI, RETN, RST p, with RETI/RETN
-restoring IFF1 from IFF2), together with the DD/FD index-prefix family
-(ADD IX/IY,rr, LD IX/IY,nn, LD A,IXH / LD A,IYH (DD/FD 7C),
-INC/DEC IX/IY, INC/DEC (IX+d)/(IY+d),
-LD (IX+d),n / LD (IY+d),n, ADD A,(IX+d) / ADD A,(IY+d),
+restoring IFF1 from IFF2),     together with the DD/FD index-prefix family
+    (ADD IX/IY,rr, LD IX/IY,nn, LD A,IXH / LD A,IYH (DD/FD 7C),
+    LD A,IXL / LD A,IYL (DD/FD 7D),
+    INC/DEC IX/IY, INC/DEC (IX+d)/(IY+d), / LD (IY+d),n, ADD A,(IX+d) / ADD A,(IY+d),
 SUB A,(IX+d) / SUB A,(IY+d), AND A,(IX+d) / AND A,(IY+d),
 POP/PUSH
 IX/IY and JP (IX/IY));
@@ -1136,10 +1136,11 @@ class Z80CPU(ABC):
 
     # ------------------------------------------------------------------
     # IX/IY index-prefix group (DD/FD 09/19/29/39, 21, 23, 2B, 34, 35, 46,
-    # 4E, 56, 5E, 66, 6E, 70, 75, 77, 7C, 7E, 86, 96, A6, E1, E5, E9)
+    # 4E, 56, 5E, 66, 6E, 70, 75, 77, 7C, 7D, 7E, 86, 96, A6, E1, E5, E9)
     # ------------------------------------------------------------------
     # The ordinary-program DD/FD family audited by audit-index-prefix-family:
     # ADD IX/IY,rr, LD IX/IY,nn, LD A,IXH / LD A,IYH (DD/FD 7C),
+    # LD A,IXL / LD A,IYL (DD/FD 7D),
     # INC/DEC IX/IY, INC/DEC (IX+d)/(IY+d),
     # LD r,(IX/IY+d) (B/C/D/E/H/L/A) and LD (IX/IY+d),r (B/L/A),
     # ADD/SUB/AND A,(IX/IY+d), POP/PUSH IX/IY and JP (IX/IY).
@@ -1201,6 +1202,24 @@ class Z80CPU(ABC):
         T-states of the prefix fetch for 8 total.
         """
         self.a = (self._get_index(prefix) >> 8) & 0xFF
+        self._update_q(False)
+        return 4
+
+    def _op_ld_a_index_l(self, prefix: int) -> int:
+        """LD A,IXL / LD A,IYL (DD/FD 7D): A <- low byte of the selected index.
+
+        One shared prefix-selected implementation for both prefixed forms: the
+        DD prefix remaps the L slot of the 0x40-0x7F block to the low byte of
+        IX and the FD prefix to the low byte of IY, so the value comes from
+        ``_get_index(prefix)`` (IX for DD, IY for FD).  No displacement byte
+        is consumed and there is no indexed-memory access; H and the complete
+        selected index register are untouched, F and WZ are preserved (LD never
+        writes F, so Q is cleared).  The fetch in ``decode_and_execute`` has
+        already advanced PC past both bytes and bumped R twice.  Returns the 4
+        T-states of the base LD A,L register load; the 0x7D dispatch adds the 4
+        T-states of the prefix fetch for 8 total.
+        """
+        self.a = self._get_index(prefix) & 0xFF
         self._update_q(False)
         return 4
 
@@ -1524,6 +1543,20 @@ class Z80CPU(ABC):
         # 4 T-states of the ignored prefix fetch for 8 total.
         if sub_opcode == 0x7C:
             return self._op_ld_a_index_h(prefix) + 4
+        # DD 7D / FD 7D LD A,IXL / LD A,IYL: one shared prefix-selected path
+        # routes both prefixed forms through the new _op_ld_a_index_l helper,
+        # which copies the low byte of the prefix-selected index register
+        # (IX for DD, IY for FD) into A -- the L slot of the 0x40-0x7F block
+        # remapped to the index register low byte.  The prefix byte and the
+        # 0x7D sub-opcode were both fetched by decode_and_execute, so PC
+        # already points past both bytes and R has been bumped twice.  Neither
+        # form consumes a displacement byte and neither is an indexed-memory
+        # form: H and the complete selected index register are untouched, F
+        # and WZ are preserved (LD A,IXL/IYL never writes F, so Q is cleared),
+        # and the 4 T-states of the base LD A,L register load are added to the
+        # 4 T-states of the ignored prefix fetch for 8 total.
+        if sub_opcode == 0x7D:
+            return self._op_ld_a_index_l(prefix) + 4
         if sub_opcode in (0x09, 0x19, 0x29, 0x39):
             return self._op_add_index_rr(prefix, sub_opcode)
         if sub_opcode == 0x21:

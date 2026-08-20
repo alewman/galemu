@@ -1288,6 +1288,48 @@ class Z80CPU(ABC):
         self._update_q(True)
         return 4
 
+    def _op_adc_a_index_h(self, prefix: int) -> int:
+        """ADC A,IXH / ADC A,IYH (DD/FD 8C): ADC flags, 4 T-states (8 with prefix).
+
+        One shared prefix-selected implementation for both prefixed forms: the
+        DD prefix remaps the H slot of the 0x80-0xBF ALU block to the high
+        byte of IX and the FD prefix to the high byte of IY, so the operand
+        comes from ``_index_high_byte(prefix)`` (IXH for DD, IYH for FD).  No
+        displacement byte is consumed and there is no indexed-memory access;
+        the complete selected index register and WZ are untouched, and the
+        ordinary ADC helper (:meth:`_alu_a` group 1, i.e. ``_add(A, value,
+        F.C)``) writes the full S/Z/H/PV/N/C/X/Y flag set so Q latches the new
+        F value -- exactly the base ADC A,H behavior with the operand remapped.
+        The fetch in ``decode_and_execute`` has already advanced PC past both
+        bytes and bumped R twice.  Returns the 4 T-states of the base ADC A,H
+        register ALU; the 0x8C dispatch adds the 4 T-states of the prefix fetch
+        for 8 total.
+        """
+        self._alu_a(1, self._index_high_byte(prefix))
+        self._update_q(True)
+        return 4
+
+    def _op_adc_a_index_l(self, prefix: int) -> int:
+        """ADC A,IXL / ADC A,IYL (DD/FD 8D): ADC flags, 4 T-states (8 with prefix).
+
+        One shared prefix-selected implementation for both prefixed forms: the
+        DD prefix remaps the L slot of the 0x80-0xBF ALU block to the low byte
+        of IX and the FD prefix to the low byte of IY, so the operand comes
+        from ``_index_low_byte(prefix)`` (IXL for DD, IYL for FD).  No
+        displacement byte is consumed and there is no indexed-memory access;
+        the complete selected index register and WZ are untouched, and the
+        ordinary ADC helper (:meth:`_alu_a` group 1, i.e. ``_add(A, value,
+        F.C)``) writes the full S/Z/H/PV/N/C/X/Y flag set so Q latches the new
+        F value -- exactly the base ADC A,L behavior with the operand remapped.
+        The fetch in ``decode_and_execute`` has already advanced PC past both
+        bytes and bumped R twice.  Returns the 4 T-states of the base ADC A,L
+        register ALU; the 0x8D dispatch adds the 4 T-states of the prefix fetch
+        for 8 total.
+        """
+        self._alu_a(1, self._index_low_byte(prefix))
+        self._update_q(True)
+        return 4
+
     def _op_inc_index(self, prefix: int) -> int:
         """INC IX/IY (DD/FD 23): index + 1; flags untouched, Q cleared."""
         self._set_index(prefix, self._get_index(prefix) + 1)
@@ -1780,6 +1822,34 @@ class Z80CPU(ABC):
         # of the ignored prefix fetch for 8 total.
         if sub_opcode == 0x8B:
             return self._op_alu_r(0x8B) + 4
+        # DD 8C / FD 8C ADC A,IXH / ADC A,IYH: one shared prefix-selected path
+        # routes both prefixed forms through the new _op_adc_a_index_h helper,
+        # which feeds the high byte of the prefix-selected index register (IX
+        # for DD, IY for FD) into the ordinary ADC A operand/flag behavior --
+        # the H slot of the 0x80-0xBF ALU block remapped to the index register
+        # high byte.  The prefix byte and the 0x8C sub-opcode were both fetched
+        # by decode_and_execute, so PC already points past both bytes and R has
+        # been bumped twice.  Neither form consumes a displacement byte and
+        # neither is an indexed-memory form: the complete selected index
+        # register and WZ are untouched, the ADC writes F so Q latches the new
+        # F value, and the 4 T-states of the base ADC A,H are added to the 4
+        # T-states of the ignored prefix fetch for 8 total.
+        if sub_opcode == 0x8C:
+            return self._op_adc_a_index_h(prefix) + 4
+        # DD 8D / FD 8D ADC A,IXL / ADC A,IYL: one shared prefix-selected path
+        # routes both prefixed forms through the new _op_adc_a_index_l helper,
+        # which feeds the low byte of the prefix-selected index register (IX
+        # for DD, IY for FD) into the ordinary ADC A operand/flag behavior --
+        # the L slot of the 0x80-0xBF ALU block remapped to the index register
+        # low byte.  The prefix byte and the 0x8D sub-opcode were both fetched
+        # by decode_and_execute, so PC already points past both bytes and R has
+        # been bumped twice.  Neither form consumes a displacement byte and
+        # neither is an indexed-memory form: the complete selected index
+        # register and WZ are untouched, the ADC writes F so Q latches the new
+        # F value, and the 4 T-states of the base ADC A,L are added to the 4
+        # T-states of the ignored prefix fetch for 8 total.
+        if sub_opcode == 0x8D:
+            return self._op_adc_a_index_l(prefix) + 4
         if sub_opcode in (0x09, 0x19, 0x29, 0x39):
             return self._op_add_index_rr(prefix, sub_opcode)
         if sub_opcode == 0x21:

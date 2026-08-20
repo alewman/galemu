@@ -126,6 +126,8 @@ class IndexDispatchMixin:
             return self._op_ex_de_hl() + 4
         if sub_opcode == 0xE1:
             return self._op_pop_index(prefix)
+        if sub_opcode == 0xE3:
+            return self._op_ex_sp_index(prefix)
         if sub_opcode == 0xE5:
             return self._op_push_index(prefix)
         if sub_opcode == 0xE9:

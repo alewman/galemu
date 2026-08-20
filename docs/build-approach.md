@@ -75,8 +75,8 @@ every single one to pass on the first attempt.
    **Before implementing any flag-affecting opcode, read
    [z80-undocumented-behavior.md](z80-undocumented-behavior.md) first** — it covers
    the Q register, WZ/MEMPTR, and undocumented X/Y flag rules (and the reusable
-   helpers already in `src/z80/cpu.py` for all three) so you don't have to re-derive
-   them from `z80_test_generator.js` from scratch.
+   helpers in the private instruction-family modules under `src/z80/`) so you
+   don't have to re-derive them from `z80_test_generator.js` from scratch.
 1. **Tracer bullet — CPU + real memory map, no video, no sound.** Load the actual ROM
    from `rom/galaxian/`, execute it against the memory map in
    [memory-map.md](memory-map.md), and confirm it behaves sanely for a few thousand

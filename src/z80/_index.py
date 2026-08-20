@@ -1,0 +1,186 @@
+"""DD/FD index-register instruction handlers."""
+
+
+class IndexMixin:
+    """Private IX/IY helper and instruction implementation."""
+
+    def _get_index(self, prefix: int) -> int:
+        return self.ix if prefix == 0xDD else self.iy
+
+    def _set_index(self, prefix: int, value: int) -> None:
+        value &= 0xFFFF
+        if prefix == 0xDD:
+            self.ix = value
+        else:
+            self.iy = value
+
+    def _index_high_byte(self, prefix: int) -> int:
+        return (self._get_index(prefix) >> 8) & 0xFF
+
+    def _index_low_byte(self, prefix: int) -> int:
+        return self._get_index(prefix) & 0xFF
+
+    def _op_add_index_rr(self, prefix: int, sub_opcode: int) -> int:
+        pair_index = (sub_opcode >> 4) & 0x03
+        index = self._get_index(prefix)
+        value = index if pair_index == 2 else self._read_pair(pair_index)
+        self.wz = (index + 1) & 0xFFFF
+        result = index + value
+        self.f.c = 1 if result > 0xFFFF else 0
+        result &= 0xFFFF
+        self.f.n = 0
+        self.f.h = ((index ^ value ^ result) & 0x1000) >> 12
+        self.f.set_xy((result >> 8) & 0xFF)
+        self._set_index(prefix, result)
+        self._update_q(True)
+        return 15
+
+    def _op_ld_index_nn(self, prefix: int) -> int:
+        self._set_index(prefix, self._read_operand_word())
+        self._update_q(False)
+        return 14
+
+    def _op_ld_a_index_h(self, prefix: int) -> int:
+        self.a = self._index_high_byte(prefix)
+        self._update_q(False)
+        return 4
+
+    def _op_ld_a_index_l(self, prefix: int) -> int:
+        self.a = self._index_low_byte(prefix)
+        self._update_q(False)
+        return 4
+
+    def _op_add_a_index_h(self, prefix: int) -> int:
+        self._alu_a(0, self._index_high_byte(prefix))
+        self._update_q(True)
+        return 4
+
+    def _op_add_a_index_l(self, prefix: int) -> int:
+        self._alu_a(0, self._index_low_byte(prefix))
+        self._update_q(True)
+        return 4
+
+    def _op_adc_a_index_h(self, prefix: int) -> int:
+        self._alu_a(1, self._index_high_byte(prefix))
+        self._update_q(True)
+        return 4
+
+    def _op_adc_a_index_l(self, prefix: int) -> int:
+        self._alu_a(1, self._index_low_byte(prefix))
+        self._update_q(True)
+        return 4
+
+    def _op_sub_a_index_h(self, prefix: int) -> int:
+        self._alu_a(2, self._index_high_byte(prefix))
+        self._update_q(True)
+        return 4
+
+    def _op_sub_a_index_l(self, prefix: int) -> int:
+        self._alu_a(2, self._index_low_byte(prefix))
+        self._update_q(True)
+        return 4
+
+    def _op_sbc_a_index_h(self, prefix: int) -> int:
+        self._alu_a(3, self._index_high_byte(prefix))
+        self._update_q(True)
+        return 4
+
+    def _op_sbc_a_index_l(self, prefix: int) -> int:
+        self._alu_a(3, self._index_low_byte(prefix))
+        self._update_q(True)
+        return 4
+
+    def _op_inc_index(self, prefix: int) -> int:
+        self._set_index(prefix, self._get_index(prefix) + 1)
+        self._update_q(False)
+        return 10
+
+    def _op_dec_index(self, prefix: int) -> int:
+        self._set_index(prefix, self._get_index(prefix) - 1)
+        self._update_q(False)
+        return 10
+
+    def _op_pop_index(self, prefix: int) -> int:
+        self._set_index(prefix, self._pop_word())
+        self._update_q(False)
+        return 14
+
+    def _op_push_index(self, prefix: int) -> int:
+        self._push_word(self._get_index(prefix))
+        self._update_q(False)
+        return 15
+
+    def _op_jp_index(self, prefix: int) -> int:
+        self.pc = self._get_index(prefix)
+        self._update_q(False)
+        return 8
+
+    def _index_displacement_addr(self, prefix: int) -> int:
+        displacement = self._read_operand_byte()
+        if displacement >= 0x80:
+            displacement -= 0x100
+        addr = (self._get_index(prefix) + displacement) & 0xFFFF
+        self.wz = addr
+        return addr
+
+    def _op_inc_index_mem(self, prefix: int) -> int:
+        addr = self._index_displacement_addr(prefix)
+        self.write_byte(addr, self._inc(self.read_byte(addr)))
+        self._update_q(True)
+        return 23
+
+    def _op_dec_index_mem(self, prefix: int) -> int:
+        addr = self._index_displacement_addr(prefix)
+        self.write_byte(addr, self._dec(self.read_byte(addr)))
+        self._update_q(True)
+        return 23
+
+    def _op_ld_r_index_mem(self, prefix: int, sub_opcode: int) -> int:
+        dest = (sub_opcode >> 3) & 0x07
+        addr = self._index_displacement_addr(prefix)
+        self._write_reg(dest, self.read_byte(addr))
+        self._update_q(False)
+        return 19
+
+    def _op_ld_index_mem_r(self, prefix: int, sub_opcode: int) -> int:
+        src = sub_opcode & 0x07
+        addr = self._index_displacement_addr(prefix)
+        self.write_byte(addr, self._read_reg(src))
+        self._update_q(False)
+        return 19
+
+    def _op_ld_index_mem_n(self, prefix: int) -> int:
+        addr = self._index_displacement_addr(prefix)
+        self.write_byte(addr, self._read_operand_byte())
+        self._update_q(False)
+        return 19
+
+    def _indexed_alu(self, prefix: int, group: int) -> int:
+        addr = self._index_displacement_addr(prefix)
+        self._alu_a(group, self.read_byte(addr))
+        self._update_q(True)
+        return 19
+
+    def _op_add_a_index_mem(self, prefix: int) -> int:
+        return self._indexed_alu(prefix, 0)
+
+    def _op_adc_a_index_mem(self, prefix: int) -> int:
+        return self._indexed_alu(prefix, 1)
+
+    def _op_sub_a_index_mem(self, prefix: int) -> int:
+        return self._indexed_alu(prefix, 2)
+
+    def _op_sbc_a_index_mem(self, prefix: int) -> int:
+        return self._indexed_alu(prefix, 3)
+
+    def _op_and_a_index_mem(self, prefix: int) -> int:
+        return self._indexed_alu(prefix, 4)
+
+    def _op_xor_a_index_mem(self, prefix: int) -> int:
+        return self._indexed_alu(prefix, 5)
+
+    def _op_or_a_index_mem(self, prefix: int) -> int:
+        return self._indexed_alu(prefix, 6)
+
+    def _op_cp_a_index_mem(self, prefix: int) -> int:
+        return self._indexed_alu(prefix, 7)

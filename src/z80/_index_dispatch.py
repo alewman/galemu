@@ -1,0 +1,95 @@
+"""DD/FD index-prefix dispatcher."""
+
+
+class IndexDispatchMixin:
+    """Private dispatcher for currently implemented DD/FD opcodes."""
+
+    def _execute_index(self, prefix: int, sub_opcode: int) -> int:
+        if sub_opcode == 0x76:
+            return self._op_halt() + 4
+        if sub_opcode in (0x78, 0x79, 0x7A, 0x7B, 0x7F):
+            return self._op_ld_r_r(sub_opcode) + 4
+        if sub_opcode == 0x7C:
+            return self._op_ld_a_index_h(prefix) + 4
+        if sub_opcode == 0x7D:
+            return self._op_ld_a_index_l(prefix) + 4
+
+        plain_alu = {
+            0x80,
+            0x81,
+            0x82,
+            0x83,
+            0x87,
+            0x88,
+            0x89,
+            0x8A,
+            0x8B,
+            0x8F,
+            0x90,
+            0x91,
+            0x92,
+            0x93,
+            0x97,
+            0x98,
+            0x99,
+            0x9A,
+            0x9B,
+        }
+        if sub_opcode in plain_alu:
+            return self._op_alu_r(sub_opcode) + 4
+        indexed_register_alu = {
+            0x84: self._op_add_a_index_h,
+            0x85: self._op_add_a_index_l,
+            0x8C: self._op_adc_a_index_h,
+            0x8D: self._op_adc_a_index_l,
+            0x94: self._op_sub_a_index_h,
+            0x95: self._op_sub_a_index_l,
+            0x9C: self._op_sbc_a_index_h,
+            0x9D: self._op_sbc_a_index_l,
+        }
+        if sub_opcode in indexed_register_alu:
+            return indexed_register_alu[sub_opcode](prefix) + 4
+
+        if sub_opcode in (0x09, 0x19, 0x29, 0x39):
+            return self._op_add_index_rr(prefix, sub_opcode)
+        if sub_opcode == 0x21:
+            return self._op_ld_index_nn(prefix)
+        if sub_opcode == 0x23:
+            return self._op_inc_index(prefix)
+        if sub_opcode == 0x2B:
+            return self._op_dec_index(prefix)
+        if sub_opcode == 0x34:
+            return self._op_inc_index_mem(prefix)
+        if sub_opcode == 0x35:
+            return self._op_dec_index_mem(prefix)
+        if sub_opcode == 0x36:
+            return self._op_ld_index_mem_n(prefix)
+        if sub_opcode in (0x46, 0x4E, 0x56, 0x5E, 0x66, 0x6E, 0x7E):
+            return self._op_ld_r_index_mem(prefix, sub_opcode)
+        if sub_opcode in (0x70, 0x71, 0x72, 0x73, 0x74, 0x75, 0x77):
+            return self._op_ld_index_mem_r(prefix, sub_opcode)
+
+        indexed_memory_alu = {
+            0x86: self._op_add_a_index_mem,
+            0x8E: self._op_adc_a_index_mem,
+            0x96: self._op_sub_a_index_mem,
+            0x9E: self._op_sbc_a_index_mem,
+            0xA6: self._op_and_a_index_mem,
+            0xAE: self._op_xor_a_index_mem,
+            0xB6: self._op_or_a_index_mem,
+            0xBE: self._op_cp_a_index_mem,
+        }
+        if sub_opcode in indexed_memory_alu:
+            return indexed_memory_alu[sub_opcode](prefix)
+        if sub_opcode == 0xE1:
+            return self._op_pop_index(prefix)
+        if sub_opcode == 0xE5:
+            return self._op_push_index(prefix)
+        if sub_opcode == 0xE9:
+            return self._op_jp_index(prefix)
+
+        prefix_addr = (self.pc - 2) & 0xFFFF
+        self.pc = (prefix_addr + 1) & 0xFFFF
+        raise NotImplementedError(
+            f"unhandled DD/FD opcode 0x{sub_opcode:02X} at PC 0x{prefix_addr:04X}"
+        )

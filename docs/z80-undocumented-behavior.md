@@ -13,7 +13,8 @@ the investment compound instead of resetting for the next task.
 
 ## Reusable infrastructure that already exists — use it, don't re-derive it
 
-`src/z80/cpu.py` already has the plumbing for all three mechanisms below.
+The private implementation modules under `src/z80/` already have the plumbing
+for all three mechanisms below. The stable public API remains in `src/z80/cpu.py`.
 Call the existing methods; do not re-implement flag-copying logic per opcode.
 
 - `Flags.set_xy(value)` — copies bits 3 and 5 of `value` into the undocumented
@@ -29,7 +30,7 @@ Call the existing methods; do not re-implement flag-copying logic per opcode.
   the last byte transferred by a block I/O step (read back by the repeated
   block I/O instructions for their post-repeat flag adjustment). Several load
   instructions already set `wz` correctly (see `LD A,(nn)` / `LD (nn),A` in
-  `cpu.py` for the pattern) — follow that same pattern for any new
+   `_loads.py` for the pattern) — follow that same pattern for any new
   instruction that computes a 16-bit address, rather than reasoning about WZ
   from first principles again.
 
@@ -99,8 +100,9 @@ don't assume the general rule applies):
 
 ## Efficient research protocol (if this doc doesn't cover your opcode)
 
-1. Check this file and `src/z80/cpu.py`'s existing helpers first — most of
-   the mechanism you need probably already exists.
+1. Check this file and the instruction-family modules under `src/z80/` first —
+   most of the mechanism you need probably already exists. Core state and
+   register helpers are in `_core.py`; arithmetic helpers are in `_alu.py`.
 2. If you must consult `z80_test_generator.js`, use a **specific** grep
    pattern and read only the matched region once — don't page through broad
    line ranges speculatively. Patterns that have reliably found the relevant

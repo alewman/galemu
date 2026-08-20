@@ -1,0 +1,134 @@
+"""Top-level, base, CB, and ED opcode dispatch."""
+
+
+class DispatchMixin:
+    """Private instruction fetch and dispatch implementation."""
+
+    def decode_and_execute(self) -> int:
+        opcode = self._fetch_byte()
+        if opcode == 0xCB:
+            return self._execute_cb(self._fetch_byte())
+        if opcode == 0xED:
+            return self._execute_ed(self._fetch_byte())
+        if opcode in (0xDD, 0xFD):
+            return self._execute_index(opcode, self._fetch_byte())
+        return self._execute_main(opcode)
+
+    def _execute_cb(self, sub_opcode: int) -> int:
+        if sub_opcode <= 0x3F:
+            return self._op_rot(sub_opcode)
+        if sub_opcode <= 0x7F:
+            return self._op_bit(sub_opcode)
+        if sub_opcode <= 0xBF:
+            return self._op_res(sub_opcode)
+        return self._op_set(sub_opcode)
+
+    def _execute_main(self, opcode: int) -> int:
+        if opcode == 0x76:
+            return self._op_halt()
+        if 0x40 <= opcode <= 0x7F and opcode != 0x76:
+            return self._op_ld_r_r(opcode)
+        if opcode in (0x06, 0x0E, 0x16, 0x1E, 0x26, 0x2E, 0x36, 0x3E):
+            return self._op_ld_r_n(opcode)
+        if opcode in (0x0A, 0x1A):
+            return self._op_ld_a_irr(self._bc() if opcode == 0x0A else self._de())
+        if opcode in (0x02, 0x12):
+            return self._op_ld_irr_a(self._bc() if opcode == 0x02 else self._de())
+        if opcode == 0x3A:
+            return self._op_ld_a_inn()
+        if opcode == 0x32:
+            return self._op_ld_inn_a()
+        if opcode == 0xDB:
+            return self._op_in_a_n()
+        if opcode == 0xD3:
+            return self._op_out_n_a()
+        if 0x80 <= opcode <= 0xBF:
+            return self._op_alu_r(opcode)
+        if opcode in (0xC6, 0xCE, 0xD6, 0xDE, 0xE6, 0xEE, 0xF6, 0xFE):
+            return self._op_alu_n(opcode)
+        if opcode in (0x04, 0x0C, 0x14, 0x1C, 0x24, 0x2C, 0x3C):
+            return self._op_inc_r(opcode)
+        if opcode in (0x05, 0x0D, 0x15, 0x1D, 0x25, 0x2D, 0x3D):
+            return self._op_dec_r(opcode)
+        if opcode == 0x34:
+            return self._op_inc_hl()
+        if opcode == 0x35:
+            return self._op_dec_hl()
+        if opcode == 0x27:
+            return self._op_daa()
+        if opcode == 0x07:
+            return self._op_rlca()
+        if opcode == 0x0F:
+            return self._op_rrca()
+        if opcode == 0x17:
+            return self._op_rla()
+        if opcode == 0x1F:
+            return self._op_rra()
+        if opcode in (0x09, 0x19, 0x29, 0x39):
+            return self._op_add_hl_rr(opcode)
+        if opcode in (0x03, 0x13, 0x23, 0x33):
+            return self._op_inc_rr(opcode)
+        if opcode in (0x0B, 0x1B, 0x2B, 0x3B):
+            return self._op_dec_rr(opcode)
+        if opcode in (0x18, 0x20, 0x28, 0x30, 0x38):
+            return self._op_jr(opcode)
+        if opcode in (0xC0, 0xC8, 0xD0, 0xD8, 0xE0, 0xE8, 0xF0, 0xF8):
+            return self._op_ret_cc(opcode)
+        if opcode == 0xC9:
+            return self._op_ret()
+        if opcode in (0xC2, 0xCA, 0xD2, 0xDA, 0xE2, 0xEA, 0xF2, 0xFA, 0xC3):
+            return self._op_jp(opcode)
+        if opcode in (0xC4, 0xCC, 0xD4, 0xDC, 0xE4, 0xEC, 0xF4, 0xFC, 0xCD):
+            return self._op_call(opcode)
+        if opcode in (0xC7, 0xCF, 0xD7, 0xDF, 0xE7, 0xEF, 0xF7, 0xFF):
+            return self._op_rst(opcode)
+        if opcode == 0xE9:
+            return self._op_jp_hl()
+        if opcode == 0xEB:
+            return self._op_ex_de_hl()
+        raise NotImplementedError(
+            f"unhandled opcode 0x{opcode:02X} at PC 0x{(self.pc - 1) & 0xFFFF:04X}"
+        )
+
+    def _execute_ed(self, opcode: int) -> int:
+        direct = {
+            0x47: self._op_ld_i_a,
+            0x4F: self._op_ld_r_a,
+            0x57: self._op_ld_a_i,
+            0x5F: self._op_ld_a_r,
+            0x67: self._op_rrd,
+            0x6F: self._op_rld,
+            0xA0: self._op_ldi,
+            0xA1: self._op_cpi,
+            0xA8: self._op_ldd,
+            0xA9: self._op_cpd,
+            0xB0: self._op_ldir,
+            0xB1: self._op_cpir,
+            0xB8: self._op_lddr,
+            0xB9: self._op_cpdr,
+            0xA2: self._op_ini,
+            0xAA: self._op_ind,
+            0xA3: self._op_outi,
+            0xAB: self._op_outd,
+            0xB2: self._op_inir,
+            0xBA: self._op_indr,
+            0xB3: self._op_otir,
+            0xBB: self._op_otdr,
+        }
+        if opcode in direct:
+            return direct[opcode]()
+        if opcode in (0x45, 0x55, 0x65, 0x75):
+            return self._op_retn()
+        if opcode in (0x4D, 0x5D, 0x6D, 0x7D):
+            return self._op_reti()
+        if opcode in (0x4A, 0x5A, 0x6A, 0x7A):
+            return self._op_adc_hl_rr(opcode)
+        if opcode in (0x42, 0x52, 0x62, 0x72):
+            return self._op_sbc_hl_rr(opcode)
+        if 0x40 <= opcode <= 0x78 and (opcode & 0x07) == 0:
+            return self._op_in_r_c(opcode)
+        if 0x41 <= opcode <= 0x79 and (opcode & 0x07) == 1:
+            return self._op_out_c_r(opcode)
+        raise NotImplementedError(
+            f"unhandled ED opcode 0x{opcode:02X} at PC 0x{(self.pc - 2) & 0xFFFF:04X}"
+        )

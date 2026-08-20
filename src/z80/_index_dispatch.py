@@ -132,6 +132,8 @@ class IndexDispatchMixin:
             return self._op_push_index(prefix)
         if sub_opcode == 0xE9:
             return self._op_jp_index(prefix)
+        if sub_opcode == 0xF9:
+            return self._op_ld_sp_index(prefix)
 
         prefix_addr = (self.pc - 2) & 0xFFFF
         self.pc = (prefix_addr + 1) & 0xFFFF

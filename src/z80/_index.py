@@ -165,6 +165,11 @@ class IndexMixin:
         self._update_q(False)
         return 8
 
+    def _op_ld_sp_index(self, prefix: int) -> int:
+        self.sp = self._get_index(prefix)
+        self._update_q(False)
+        return 10
+
     def _index_displacement_addr(self, prefix: int) -> int:
         displacement = self._read_operand_byte()
         if displacement >= 0x80:

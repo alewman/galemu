@@ -1570,6 +1570,19 @@ class Z80CPU(ABC):
         # the ignored prefix fetch for 8 total.
         if sub_opcode == 0x7F:
             return self._op_ld_r_r(0x7F) + 4
+        # DD 80 / FD 80 ADD A,B: one shared prefix-ignored path routes both
+        # prefixed forms through the existing base ALU behavior (_op_alu_r
+        # with the plain 0x80 sub-opcode, the ADD A,B form of the 0x80-0xBF
+        # ALU block).  The prefix byte and the 0x80 sub-opcode were both
+        # fetched by decode_and_execute, so PC already points past both bytes
+        # and R has been bumped twice.  Neither form consumes a displacement
+        # byte and neither is an indexed-memory form (index 6 would be (HL),
+        # which 0x80 does not select): B and the index register are untouched,
+        # the ADD writes F so Q latches the new F value, WZ stays unchanged,
+        # and the 4 T-states of the base ADD A,B are added to the 4 T-states
+        # of the ignored prefix fetch for 8 total.
+        if sub_opcode == 0x80:
+            return self._op_alu_r(0x80) + 4
         if sub_opcode in (0x09, 0x19, 0x29, 0x39):
             return self._op_add_index_rr(prefix, sub_opcode)
         if sub_opcode == 0x21:

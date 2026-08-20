@@ -1557,6 +1557,19 @@ class Z80CPU(ABC):
         # 4 T-states of the ignored prefix fetch for 8 total.
         if sub_opcode == 0x7D:
             return self._op_ld_a_index_l(prefix) + 4
+        # DD 7F / FD 7F LD A,A: one shared prefix-ignored path routes both
+        # prefixed forms through the existing base register-load behavior
+        # (_op_ld_r_r with the plain 0x7F sub-opcode, the LD A,A form of the
+        # 0x40-0x7F block).  The prefix byte and the 0x7F sub-opcode were both
+        # fetched by decode_and_execute, so PC already points past both bytes
+        # and R has been bumped twice.  Neither form consumes a displacement
+        # byte and neither is an indexed-memory form: A is copied into A (so
+        # it is unchanged), the index register is untouched, F and WZ are
+        # preserved (LD A,A never writes F, so Q is cleared), and the 4
+        # T-states of the base register load are added to the 4 T-states of
+        # the ignored prefix fetch for 8 total.
+        if sub_opcode == 0x7F:
+            return self._op_ld_r_r(0x7F) + 4
         if sub_opcode in (0x09, 0x19, 0x29, 0x39):
             return self._op_add_index_rr(prefix, sub_opcode)
         if sub_opcode == 0x21:

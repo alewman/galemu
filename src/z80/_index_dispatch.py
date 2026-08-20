@@ -112,6 +112,8 @@ class IndexDispatchMixin:
             return indexed_memory_alu[sub_opcode](prefix)
         if sub_opcode in (0xC0, 0xC8, 0xD0, 0xD8, 0xE0, 0xE8, 0xF0, 0xF8):
             return self._op_ret_cc(sub_opcode) + 4
+        if sub_opcode in (0xC2, 0xCA, 0xD2, 0xDA, 0xE2, 0xEA, 0xF2, 0xFA, 0xC3):
+            return self._op_jp(sub_opcode) + 4
         if sub_opcode == 0xE1:
             return self._op_pop_index(prefix)
         if sub_opcode == 0xE5:

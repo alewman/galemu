@@ -54,6 +54,7 @@ class IndexDispatchMixin:
             0xB9,
             0xBA,
             0xBB,
+            0xBF,
         }
         if sub_opcode in plain_alu:
             return self._op_alu_r(sub_opcode) + 4

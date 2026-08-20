@@ -50,6 +50,16 @@ class IndexMixin:
         self._update_q(False)
         return 4
 
+    def _op_ld_r_index_byte(self, prefix: int, sub_opcode: int) -> int:
+        value = (
+            self._index_high_byte(prefix)
+            if (sub_opcode & 0x07) == 4
+            else self._index_low_byte(prefix)
+        )
+        self._write_reg((sub_opcode >> 3) & 0x07, value)
+        self._update_q(False)
+        return 4
+
     def _op_add_a_index_h(self, prefix: int) -> int:
         self._alu_a(0, self._index_high_byte(prefix))
         self._update_q(True)

@@ -114,6 +114,8 @@ class IndexDispatchMixin:
             return self._op_ret_cc(sub_opcode) + 4
         if sub_opcode in (0xC2, 0xCA, 0xD2, 0xDA, 0xE2, 0xEA, 0xF2, 0xFA, 0xC3):
             return self._op_jp(sub_opcode) + 4
+        if sub_opcode in (0xC4, 0xCC, 0xD4, 0xDC, 0xE4, 0xEC, 0xF4, 0xFC, 0xCD):
+            return self._op_call(sub_opcode) + 4
         if sub_opcode == 0xE1:
             return self._op_pop_index(prefix)
         if sub_opcode == 0xE5:

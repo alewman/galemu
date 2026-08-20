@@ -79,6 +79,15 @@ class IndexMixin:
         self._update_q(False)
         return 4
 
+    def _op_ld_index_byte_r(self, prefix: int, sub_opcode: int) -> int:
+        value = self._read_reg(sub_opcode & 0x07)
+        if ((sub_opcode >> 3) & 0x07) == 4:
+            self._set_index_high_byte(prefix, value)
+        else:
+            self._set_index_low_byte(prefix, value)
+        self._update_q(False)
+        return 4
+
     def _op_add_a_index_h(self, prefix: int) -> int:
         self._alu_a(0, self._index_high_byte(prefix))
         self._update_q(True)

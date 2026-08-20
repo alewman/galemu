@@ -20,6 +20,12 @@ class IndexMixin:
     def _index_low_byte(self, prefix: int) -> int:
         return self._get_index(prefix) & 0xFF
 
+    def _set_index_high_byte(self, prefix: int, value: int) -> None:
+        self._set_index(prefix, ((value & 0xFF) << 8) | self._index_low_byte(prefix))
+
+    def _set_index_low_byte(self, prefix: int, value: int) -> None:
+        self._set_index(prefix, (self._index_high_byte(prefix) << 8) | (value & 0xFF))
+
     def _op_add_index_rr(self, prefix: int, sub_opcode: int) -> int:
         pair_index = (sub_opcode >> 4) & 0x03
         index = self._get_index(prefix)
@@ -57,6 +63,19 @@ class IndexMixin:
             else self._index_low_byte(prefix)
         )
         self._write_reg((sub_opcode >> 3) & 0x07, value)
+        self._update_q(False)
+        return 4
+
+    def _op_ld_index_byte_index_byte(self, prefix: int, sub_opcode: int) -> int:
+        value = (
+            self._index_high_byte(prefix)
+            if (sub_opcode & 0x07) == 4
+            else self._index_low_byte(prefix)
+        )
+        if ((sub_opcode >> 3) & 0x07) == 4:
+            self._set_index_high_byte(prefix, value)
+        else:
+            self._set_index_low_byte(prefix, value)
         self._update_q(False)
         return 4
 

@@ -72,6 +72,8 @@ class IndexDispatchMixin:
             0xAD: self._op_xor_a_index_l,
             0xB4: self._op_or_a_index_h,
             0xB5: self._op_or_a_index_l,
+            0xBC: self._op_cp_a_index_h,
+            0xBD: self._op_cp_a_index_l,
         }
         if sub_opcode in indexed_register_alu:
             return indexed_register_alu[sub_opcode](prefix) + 4

@@ -8,7 +8,7 @@ subclass, allowing the same instruction core to be reused in another machine.
 
 The repository carries the complete expected
 [SingleStepTests/z80](https://github.com/SingleStepTests/z80) file surface:
-2,537 opcode and prefix variants, each containing 1,000 initial-to-final CPU
+1,604 opcode and prefix variants, each containing 1,000 initial-to-final CPU
 state vectors. The normal test suite verifies every supplied case, including
 base, CB, ED, DD, FD, DDCB, and FDCB forms.
 

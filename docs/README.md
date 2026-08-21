@@ -29,6 +29,8 @@ for the full file-by-file verification.
 | [sound-hardware.md](sound-hardware.md) | The discrete (non-chip) sound circuit, its register map, and a practical pygame equivalent |
 | [gameplay-reference.md](gameplay-reference.md) | Enemy formation, scoring, controls, attract-mode text |
 | [build-approach.md](build-approach.md) | **Read this before writing any code.** True Z80 emulation vs. native recreation, staged build plan, risk notes |
+| [pure-python-z80-core-report.md](pure-python-z80-core-report.md) | Implementation narrative, hard semantic problems, and certification scope for the reusable Z80 instruction core |
+| [z80-core-validation.md](z80-core-validation.md) | Exact SingleStepTests and ZEXDOC/ZEXALL validation record, hashes, reproduction, and boundaries |
 
 ## Sourcing and confidence
 

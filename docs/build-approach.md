@@ -58,9 +58,11 @@ run — register/RAM-state checks only; the cycle-by-cycle bus-state field in th
 vectors can be ignored since exact bus timing isn't a goal here.
 
 That isolated core is now complete against the supplied SingleStepTests corpus and
-has also completed the long-running ZEXDOC CP/M exerciser without CRC errors. See
-[z80-core-validation.md](z80-core-validation.md) for reproducible evidence, exact
-scope boundaries, and the pending ZEXALL companion run.
+has completed both long-running ZEXDOC and ZEXALL CP/M exercisers without CRC
+errors. See [z80-core-validation.md](z80-core-validation.md) for reproducible
+evidence and exact scope boundaries, and
+[pure-python-z80-core-report.md](pure-python-z80-core-report.md) for the
+implementation and validation narrative.
 
 Practical note on the test data: each JSON file in the repo's `v1/` directory covers
 one opcode (or one prefixed-opcode variant), named after its hex byte(s) — e.g.

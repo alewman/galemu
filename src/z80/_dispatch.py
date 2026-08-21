@@ -121,34 +121,55 @@ class DispatchMixin:
         )
 
     def _execute_ed(self, opcode: int) -> int:
-        direct = {
-            0x47: self._op_ld_i_a,
-            0x4F: self._op_ld_r_a,
-            0x57: self._op_ld_a_i,
-            0x5F: self._op_ld_a_r,
-            0x67: self._op_rrd,
-            0x6F: self._op_rld,
-            0x77: self._op_ed_nop,
-            0x7F: self._op_ed_nop,
-            0xA0: self._op_ldi,
-            0xA1: self._op_cpi,
-            0xA8: self._op_ldd,
-            0xA9: self._op_cpd,
-            0xB0: self._op_ldir,
-            0xB1: self._op_cpir,
-            0xB8: self._op_lddr,
-            0xB9: self._op_cpdr,
-            0xA2: self._op_ini,
-            0xAA: self._op_ind,
-            0xA3: self._op_outi,
-            0xAB: self._op_outd,
-            0xB2: self._op_inir,
-            0xBA: self._op_indr,
-            0xB3: self._op_otir,
-            0xBB: self._op_otdr,
-        }
-        if opcode in direct:
-            return direct[opcode]()
+        # Explicit dispatch avoids rebuilding a dictionary of bound methods on
+        # every ED instruction while keeping each opcode directly traceable.
+        match opcode:
+            case 0x47:
+                return self._op_ld_i_a()
+            case 0x4F:
+                return self._op_ld_r_a()
+            case 0x57:
+                return self._op_ld_a_i()
+            case 0x5F:
+                return self._op_ld_a_r()
+            case 0x67:
+                return self._op_rrd()
+            case 0x6F:
+                return self._op_rld()
+            case 0x77 | 0x7F:
+                return self._op_ed_nop()
+            case 0xA0:
+                return self._op_ldi()
+            case 0xA1:
+                return self._op_cpi()
+            case 0xA2:
+                return self._op_ini()
+            case 0xA3:
+                return self._op_outi()
+            case 0xA8:
+                return self._op_ldd()
+            case 0xA9:
+                return self._op_cpd()
+            case 0xAA:
+                return self._op_ind()
+            case 0xAB:
+                return self._op_outd()
+            case 0xB0:
+                return self._op_ldir()
+            case 0xB1:
+                return self._op_cpir()
+            case 0xB2:
+                return self._op_inir()
+            case 0xB3:
+                return self._op_otir()
+            case 0xB8:
+                return self._op_lddr()
+            case 0xB9:
+                return self._op_cpdr()
+            case 0xBA:
+                return self._op_indr()
+            case 0xBB:
+                return self._op_otdr()
         if opcode in (0x45, 0x55, 0x65, 0x75):
             return self._op_retn()
         if opcode in (0x4D, 0x5D, 0x6D, 0x7D):

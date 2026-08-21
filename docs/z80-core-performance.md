@@ -95,3 +95,32 @@ The following ideas are deliberately rejected for this pass:
 
 Any ED dispatch trial must be compared with the exact seven-sample baseline
 conditions above across all three workloads, then pass the full vector oracle.
+
+## Accepted optimization: explicit ED dispatch
+
+`_execute_ed()` now uses a literal `match` whose cases call the same handlers
+instead of allocating a new dictionary of bound methods for every ED opcode.
+The post-change benchmark used the exact baseline command and environment:
+
+| Workload | Individual samples (seconds) | Median | Instructions/s | Change |
+| --- | --- | ---: | ---: | ---: |
+| `base` | 0.755838, 0.760204, 0.765701, 0.760377, 0.755211, 0.768819, 0.751457 | 0.760204 | 1,315,436 | +0.61% |
+| `indexed_cb` | 1.428506, 1.425288, 1.427251, 1.427395, 1.418017, 1.418812, 1.424921 | 1.425288 | 701,613 | +1.55% |
+| `block_io` | 0.786148, 0.837550, 0.796273, 0.788616, 0.796586, 0.796452, 0.788275 | 0.796273 | 1,255,850 | +42.43% |
+
+The percentage is the median instructions/second change.  The two workloads
+without ED instructions showed no regression; their small gains should be
+treated as favorable run-to-run variance, not benefits of this change.  The ED
+workload improved well beyond timing noise.  Its median T-state rate rose from
+10,581,011 to 15,070,200 T-states/second.
+
+An identical 500,000-instruction `block_io` profile reduced `_execute_ed()`
+self time from 0.172 to 0.045 seconds and cumulative time from 0.896 to 0.758
+seconds.  CPython therefore improved; PyPy was not measured because it remained
+unavailable on `PATH`.
+
+The trade-off is a longer dispatch function.  It remains ordinary Python with
+one visible opcode per handler, introduces no generated table or runtime
+dependency, and is more directly traceable than the temporary mapping.  The
+complete post-change gate passed 2,546 tests with 2 expected optional ZEX skips,
+including 1,604 files / 1,604,000 vector cases, plus Ruff and `git diff --check`.

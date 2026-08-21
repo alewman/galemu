@@ -281,8 +281,18 @@ class IndexMixin:
         self._update_q(False)
         return 10
 
+    def _op_pop_rr(self, sub_opcode: int) -> int:
+        self._write_pair((sub_opcode >> 4) & 0x03, self._pop_word())
+        self._update_q(False)
+        return 10
+
     def _op_push_de(self) -> int:
         self._push_word(self._de())
+        self._update_q(False)
+        return 11
+
+    def _op_push_rr(self, sub_opcode: int) -> int:
+        self._push_word(self._read_pair((sub_opcode >> 4) & 0x03))
         self._update_q(False)
         return 11
 
@@ -306,6 +316,17 @@ class IndexMixin:
         self.bc_, self.de_, self.hl_ = bc, de, hl
         self._update_q(False)
         return 4
+
+    def _op_ex_sp_hl(self) -> int:
+        value = self.read_byte(self.sp) | (self.read_byte((self.sp + 1) & 0xFFFF) << 8)
+        hl = self._hl()
+        self.write_byte(self.sp, hl & 0xFF)
+        self.write_byte((self.sp + 1) & 0xFFFF, hl >> 8)
+        self.h = (value >> 8) & 0xFF
+        self.l = value & 0xFF
+        self.wz = value
+        self._update_q(False)
+        return 19
 
     def _index_displacement_addr(self, prefix: int) -> int:
         displacement = self._read_operand_byte()

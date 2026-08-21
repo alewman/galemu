@@ -217,9 +217,9 @@ class IndexDispatchMixin:
         if sub_opcode == 0xEB:
             return self._op_ex_de_hl() + 4
         if sub_opcode == 0xD1:
-            return self._op_pop_de() + 4
+            return self._op_pop_rr(sub_opcode) + 4
         if sub_opcode == 0xD5:
-            return self._op_push_de() + 4
+            return self._op_push_rr(sub_opcode) + 4
         if sub_opcode == 0xD9:
             return self._op_exx() + 4
         if sub_opcode == 0xE1:
@@ -236,6 +236,11 @@ class IndexDispatchMixin:
             return self._op_push_af() + 4
         if sub_opcode == 0xF9:
             return self._op_ld_sp_index(prefix)
+
+        if sub_opcode == 0xC1:
+            return self._op_pop_rr(sub_opcode) + 4
+        if sub_opcode == 0xC5:
+            return self._op_push_rr(sub_opcode) + 4
 
         prefix_addr = (self.pc - 2) & 0xFFFF
         self.pc = (prefix_addr + 1) & 0xFFFF

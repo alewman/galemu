@@ -82,6 +82,18 @@ class DispatchMixin:
             return self._op_call(opcode)
         if opcode in (0xC7, 0xCF, 0xD7, 0xDF, 0xE7, 0xEF, 0xF7, 0xFF):
             return self._op_rst(opcode)
+        if opcode in (0xC1, 0xD1, 0xE1):
+            return self._op_pop_rr(opcode)
+        if opcode in (0xC5, 0xD5, 0xE5):
+            return self._op_push_rr(opcode)
+        if opcode == 0xF1:
+            return self._op_pop_af()
+        if opcode == 0xF5:
+            return self._op_push_af()
+        if opcode == 0xD9:
+            return self._op_exx()
+        if opcode == 0xE3:
+            return self._op_ex_sp_hl()
         if opcode == 0xE9:
             return self._op_jp_hl()
         if opcode == 0xEB:

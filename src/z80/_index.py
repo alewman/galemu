@@ -97,6 +97,17 @@ class IndexMixin:
         self._update_q(False)
         return 7
 
+    def _op_inc_dec_index_byte(self, prefix: int, sub_opcode: int) -> int:
+        is_high_byte = ((sub_opcode >> 3) & 0x07) == 4
+        value = self._index_high_byte(prefix) if is_high_byte else self._index_low_byte(prefix)
+        result = self._inc(value) if (sub_opcode & 0x07) == 4 else self._dec(value)
+        if is_high_byte:
+            self._set_index_high_byte(prefix, result)
+        else:
+            self._set_index_low_byte(prefix, result)
+        self._update_q(True)
+        return 4
+
     def _op_add_a_index_h(self, prefix: int) -> int:
         self._alu_a(0, self._index_high_byte(prefix))
         self._update_q(True)

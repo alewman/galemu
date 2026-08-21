@@ -47,6 +47,8 @@ class IndexDispatchMixin:
             return self._op_ld_index_byte_r(prefix, sub_opcode) + 4
         if sub_opcode in (0x26, 0x2E):
             return self._op_ld_index_byte_n(prefix, sub_opcode) + 4
+        if sub_opcode in (0x24, 0x25, 0x2C, 0x2D):
+            return self._op_inc_dec_index_byte(prefix, sub_opcode) + 4
 
         plain_alu = {
             0x80,

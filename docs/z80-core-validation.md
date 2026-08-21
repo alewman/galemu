@@ -27,11 +27,27 @@ obtained from a real Z80 and checks documented flags.
 | --- | --- |
 | Upstream distribution | [agn453/ZEXALL](https://github.com/agn453/ZEXALL) |
 | Program | `zexdoc.com` |
-| Binary SHA-256 | `6E2DA55147A04F28D303D5DA6A1E6B771557AC244653590A0F24A2D39C8537E8` |
+| Binary SHA-256 | `34923A7ED82285D3038B2D54BD64899E12173EEBB61F9D07B4FC72E78AF2AE8F` |
 | Result | `Tests complete`; every printed test group reported `OK` |
 | Executed instructions | 5,764,169,474 |
 | Returned T-states | 46,734,975,782 |
 | Wall time | 5,716.9 seconds (95.3 minutes) under CPython |
+
+## ZEXALL certification — 2026-08-21
+
+The same core completed the upstream ZEXALL companion exerciser with no
+reported CRC errors. ZEXALL extends the documented checks to the Z80's
+undocumented X/Y flag bits.
+
+| Field | Result |
+| --- | --- |
+| Upstream distribution | [agn453/ZEXALL](https://github.com/agn453/ZEXALL) |
+| Program | `zexall.com` |
+| Binary SHA-256 | `6E2DA55147A04F28D303D5DA6A1E6B771557AC244653590A0F24A2D39C8537E8` |
+| Result | `Tests complete`; every printed test group reported `OK` |
+| Executed instructions | 5,764,169,474 |
+| Returned T-states | 46,734,975,782 |
+| Wall time | 5,856.6 seconds (97.6 minutes) under CPython |
 
 The GPL-2.0 upstream binaries are intentionally not vendored. The test runner
 in `z80.zex` supplies only the CP/M startup convention plus the ZEX-used BDOS
@@ -47,13 +63,10 @@ external directory, set `GALEMU_ZEX_DIR` to that directory, and run:
 The tests use a finite 10,000,000,000-instruction budget. They are opt-in
 because each full run is deliberately long under CPython.
 
-ZEXALL is the companion exerciser that includes undocumented flag bits. Its
-result belongs in this document once its long run completes.
-
 ## Remaining scope boundary
 
 This evidence supports calling the package a **SingleStep-complete,
-ZEXDOC-certified pure-Python Z80 instruction core**. It does not yet certify a
-complete Z80 machine subsystem: external interrupt acceptance and service,
-EI-delay behavior, HALT wakeup, and cycle-by-cycle bus signaling/contention
-are separate CPU-lifecycle or machine-layer work.
+ZEXDOC/ZEXALL-certified pure-Python Z80 instruction core**. It does not yet
+certify a complete Z80 machine subsystem: external interrupt acceptance and
+service, EI-delay behavior, HALT wakeup, and cycle-by-cycle bus
+signaling/contention are separate CPU-lifecycle or machine-layer work.

@@ -315,6 +315,22 @@ class IndexMixin:
         self.wz = addr
         return addr
 
+    def _op_index_bit(self, prefix: int, displacement: int, sub_opcode: int) -> int:
+        if displacement >= 0x80:
+            displacement -= 0x100
+        self.wz = (self._get_index(prefix) + displacement) & 0xFFFF
+        value = self.read_byte(self.wz)
+        bit_index = (sub_opcode >> 3) & 0x07
+        bit_set = (value >> bit_index) & 1
+        self.f.n = 0
+        self.f.h = 1
+        self.f.z = 0 if bit_set else 1
+        self.f.pv = self.f.z
+        self.f.s = 1 if bit_index == 7 and bit_set else 0
+        self.f.set_xy(self.wz >> 8)
+        self._update_q(True)
+        return 20
+
     def _op_inc_index_mem(self, prefix: int) -> int:
         addr = self._index_displacement_addr(prefix)
         self.write_byte(addr, self._inc(self.read_byte(addr)))

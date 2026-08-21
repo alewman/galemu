@@ -5,6 +5,16 @@ class IndexDispatchMixin:
     """Private dispatcher for currently implemented DD/FD opcodes."""
 
     def _execute_index(self, prefix: int, sub_opcode: int) -> int:
+        if sub_opcode == 0xCB:
+            displacement = self._read_operand_byte()
+            cb_opcode = self._read_operand_byte()
+            if 0x40 <= cb_opcode <= 0x7F:
+                return self._op_index_bit(prefix, displacement, cb_opcode)
+            prefix_addr = (self.pc - 4) & 0xFFFF
+            self.pc = (prefix_addr + 1) & 0xFFFF
+            raise NotImplementedError(
+                f"unhandled DDCB/FDCB opcode 0x{cb_opcode:02X} at PC 0x{prefix_addr:04X}"
+            )
         if sub_opcode == 0x76:
             return self._op_halt() + 4
         if sub_opcode in (0x00, 0x01, 0x08, 0x10, 0x11, 0x31):

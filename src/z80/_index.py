@@ -88,6 +88,12 @@ class IndexMixin:
         self._update_q(False)
         return 20
 
+    def _op_im(self, mode: int) -> int:
+        """IM n -- select Z80 interrupt mode 0, 1, or 2."""
+        self.im = mode
+        self._update_q(False)
+        return 8
+
     def _op_prefix_ignored_basic(self, sub_opcode: int) -> int:
         if sub_opcode == 0x00:
             self._update_q(False)

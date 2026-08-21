@@ -126,6 +126,8 @@ class DispatchMixin:
             0x5F: self._op_ld_a_r,
             0x67: self._op_rrd,
             0x6F: self._op_rld,
+            0x77: self._op_ed_nop,
+            0x7F: self._op_ed_nop,
             0xA0: self._op_ldi,
             0xA1: self._op_cpi,
             0xA8: self._op_ldd,

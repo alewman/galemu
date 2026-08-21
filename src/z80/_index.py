@@ -94,6 +94,11 @@ class IndexMixin:
         self._update_q(False)
         return 8
 
+    def _op_ed_nop(self) -> int:
+        """Undocumented ED NOP -- consume the prefix/opcode without state changes."""
+        self._update_q(False)
+        return 8
+
     def _op_prefix_ignored_basic(self, sub_opcode: int) -> int:
         if sub_opcode == 0x00:
             self._update_q(False)

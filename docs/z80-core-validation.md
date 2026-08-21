@@ -63,6 +63,28 @@ external directory, set `GALEMU_ZEX_DIR` to that directory, and run:
 The tests use a finite 10,000,000,000-instruction budget. They are opt-in
 because each full run is deliberately long under CPython.
 
+## Post-refactor recertification — 2026-08-21
+
+After the publication-boundary cleanup and the profiled ED dispatch
+optimization at commit `52f94cf`, both external programs were rerun together
+through the optional integration suite:
+
+```text
+python -m pytest tests/test_zex_integration.py -m integration -q --durations=2
+```
+
+Environment: CPython 3.12.10 on `Windows-11-10.0.26200-SP0`.  The suite kept
+its encoded 10,000,000,000-instruction budget.  The executable hashes matched
+the certified programs above exactly:
+
+- ZEXDOC: `34923A7ED82285D3038B2D54BD64899E12173EEBB61F9D07B4FC72E78AF2AE8F`
+- ZEXALL: `6E2DA55147A04F28D303D5DA6A1E6B771557AC244653590A0F24A2D39C8537E8`
+
+Result: `2 passed in 11028.71s (3:03:48)`.  ZEXDOC took 5,465.39 seconds and
+ZEXALL took 5,563.26 seconds.  Each test passed only after its runner observed
+the exerciser's `Tests complete` result with no `ERROR ****` report, preserving
+the documented all-`OK` certification boundary.
+
 ## Remaining scope boundary
 
 This evidence supports calling the package a **SingleStep-complete,

@@ -32,6 +32,7 @@ for the full file-by-file verification.
 | [pure-python-z80-core-report.md](pure-python-z80-core-report.md) | Implementation narrative, hard semantic problems, and certification scope for the reusable Z80 instruction core |
 | [z80-core-validation.md](z80-core-validation.md) | Exact SingleStepTests and ZEXDOC/ZEXALL validation record, hashes, reproduction, and boundaries |
 | [z80-core-api.md](z80-core-api.md) | Public CPU/host contract, minimal executable host example, state lifecycle, and compatibility decisions |
+| [z80-core-performance.md](z80-core-performance.md) | Reproducible benchmark methodology, CPython/PyPy availability, profiles, and evidence-driven optimization record |
 | [z80-standalone-publication-plan.md](z80-standalone-publication-plan.md) | Extraction, cleanup, licensing, validation, and release plan for a standalone reference core |
 | [sol-z80-core-refactor-handoff.md](sol-z80-core-refactor-handoff.md) | Executable refactor, benchmarking, profiling, and recertification handoff for Sol |
 

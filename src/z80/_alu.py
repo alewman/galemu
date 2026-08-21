@@ -114,6 +114,12 @@ class ALUMixin:
         self._update_q(True)
         return 7
 
+    def _op_neg(self) -> int:
+        """NEG -- replace A with its two's-complement negation."""
+        self.a = self._sub(0, self.a, 0)
+        self._update_q(True)
+        return 8
+
     def _alu_a(self, group: int, value: int) -> None:
         if group == 0:
             self.a = self._add(self.a, value, 0)

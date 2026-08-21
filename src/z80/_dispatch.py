@@ -155,6 +155,8 @@ class DispatchMixin:
             return self._op_im(1)
         if opcode in (0x5E, 0x7E):
             return self._op_im(2)
+        if opcode in (0x44, 0x4C, 0x54, 0x5C, 0x64, 0x6C, 0x74, 0x7C):
+            return self._op_neg()
         if 0x40 <= opcode <= 0x78 and (opcode & 0x07) == 0:
             return self._op_in_r_c(opcode)
         if 0x41 <= opcode <= 0x79 and (opcode & 0x07) == 1:

@@ -46,6 +46,35 @@ class IndexMixin:
         self._update_q(False)
         return 14
 
+    def _op_prefix_ignored_basic(self, sub_opcode: int) -> int:
+        if sub_opcode == 0x00:
+            self._update_q(False)
+            return 4
+        if sub_opcode == 0x08:
+            af = (self.a << 8) | self.f.byte
+            self.a = (self.af_ >> 8) & 0xFF
+            self.f.byte = self.af_ & 0xFF
+            self.af_ = af
+            self._update_q(False)
+            return 4
+        if sub_opcode in (0x01, 0x11, 0x31):
+            self._write_pair((sub_opcode >> 4) & 0x03, self._read_operand_word())
+            self._update_q(False)
+            return 10
+        if sub_opcode == 0x10:
+            displacement = self._read_operand_byte()
+            if displacement >= 0x80:
+                displacement -= 0x100
+            self.b = (self.b - 1) & 0xFF
+            if self.b:
+                self.wz = (self.pc + displacement) & 0xFFFF
+                self.pc = self.wz
+                self._update_q(False)
+                return 13
+            self._update_q(False)
+            return 8
+        raise ValueError(f"not a prefix-ignored basic opcode: 0x{sub_opcode:02X}")
+
     def _op_ld_nn_index(self, prefix: int) -> int:
         addr = self._read_operand_word()
         index = self._get_index(prefix)

@@ -7,6 +7,8 @@ class IndexDispatchMixin:
     def _execute_index(self, prefix: int, sub_opcode: int) -> int:
         if sub_opcode == 0x76:
             return self._op_halt() + 4
+        if sub_opcode in (0x00, 0x01, 0x08, 0x10, 0x11, 0x31):
+            return self._op_prefix_ignored_basic(sub_opcode) + 4
         if sub_opcode in (
             0x40,
             0x41,

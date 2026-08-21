@@ -111,10 +111,11 @@ def test_read_write_byte_through_memory_bus() -> None:
     assert cpu.memory[0x1234] == 0xAB
 
 
-def test_decode_and_execute_fetches_advances_and_raises() -> None:
+def test_decode_and_execute_fetches_index_prefix_and_raises_for_unknown_subopcode() -> None:
     cpu = MemoryCPU()
     cpu.pc = 0x1234
-    cpu.write_byte(0x1234, 0xDD)  # DD prefix (not implemented yet)
+    cpu.write_byte(0x1234, 0xDD)
+    cpu.write_byte(0x1235, 0xCB)  # DDCB remains unimplemented.
     with pytest.raises(NotImplementedError):
         cpu.decode_and_execute()
     assert cpu.pc == 0x1235

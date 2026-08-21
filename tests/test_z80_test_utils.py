@@ -142,13 +142,23 @@ def test_setup_cpu_rejects_non_dict() -> None:
 def test_run_test_case_raises_custom_exception_for_unimplemented_opcode(
     real_case: dict,
 ) -> None:
+    unsupported_case = {
+        "initial": {
+            **real_case["initial"],
+            "ram": [
+                [real_case["initial"]["pc"], 0xDD],
+                [(real_case["initial"]["pc"] + 1) & 0xFFFF, 0x37],
+            ],
+        },
+        "final": real_case["final"],
+    }
     with pytest.raises(OpcodeNotImplementedError) as excinfo:
-        run_test_case(real_case)
+        run_test_case(unsupported_case)
     exc = excinfo.value
-    assert exc.opcode == 0x00
+    assert exc.opcode == 0xDD
     assert exc.pc == real_case["initial"]["pc"]
     assert "not implemented" in str(exc)
-    assert "0x00" in str(exc)
+    assert "0xDD" in str(exc)
 
 
 def test_run_test_case_returns_vector_shaped_final_state(

@@ -486,11 +486,10 @@ def _main() -> None:
 
     Writes the embedded sample to a temporary JSON file so
     :func:`load_json_vector` is exercised too, then checks each contract.
-    Because the current CPU skeleton raises ``NotImplementedError`` for every
-    opcode, the happy path is demonstrated with :func:`assert_state_equal` on
-    an already-correct snapshot and the error path by checking that
-    :func:`run_test_case` raises :class:`OpcodeNotImplementedError` naming the
-    opcode.
+    The happy path is demonstrated with :func:`assert_state_equal` on an
+    already-correct snapshot and the error path by checking that
+    :func:`run_test_case` raises :class:`OpcodeNotImplementedError` for a
+    deliberately unsupported instruction.
     """
     with tempfile.TemporaryDirectory() as tmp_dir:
         sample_path = Path(tmp_dir) / "sample.json"
@@ -506,17 +505,20 @@ def _main() -> None:
         assert cpu.f.byte == 0xFA, hex(cpu.f.byte)
         assert cpu.read_byte(0x0100) == 0x00, hex(cpu.read_byte(0x0100))
 
+        unsupported_case = {
+            "initial": {**case["initial"], "ram": [[0x0100, 0xDD], [0x0101, 0x37]]},
+            "final": case["final"],
+        }
         try:
-            run_test_case(case)
+            run_test_case(unsupported_case)
         except OpcodeNotImplementedError as exc:
-            assert exc.opcode == 0x00, exc.opcode
+            assert exc.opcode == 0xDD, exc.opcode
             assert exc.pc == 0x0100, exc.pc
             assert "not implemented" in str(exc), str(exc)
-            assert "0x00" in str(exc), str(exc)
+            assert "0xDD" in str(exc), str(exc)
         else:
             raise AssertionError(
-                "run_test_case should raise OpcodeNotImplementedError while the CPU "
-                "skeleton has no opcodes implemented"
+                "run_test_case should raise OpcodeNotImplementedError for an unsupported opcode"
             )
 
         # Happy path: temporarily substitute a NOP implementation for the

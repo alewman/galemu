@@ -24,6 +24,8 @@ class DispatchMixin:
         return self._op_set(sub_opcode)
 
     def _execute_main(self, opcode: int) -> int:
+        if opcode in (0x00, 0x01, 0x08, 0x10, 0x11, 0x31):
+            return self._op_prefix_ignored_basic(opcode)
         if opcode == 0x76:
             return self._op_halt()
         if 0x40 <= opcode <= 0x7F and opcode != 0x76:
@@ -38,6 +40,12 @@ class DispatchMixin:
             return self._op_ld_a_inn()
         if opcode == 0x32:
             return self._op_ld_inn_a()
+        if opcode == 0x21:
+            return self._op_ld_hl_nn()
+        if opcode == 0x22:
+            return self._op_ld_nn_hl()
+        if opcode == 0x2A:
+            return self._op_ld_hl_nn_from_mem()
         if opcode == 0xDB:
             return self._op_in_a_n()
         if opcode == 0xD3:

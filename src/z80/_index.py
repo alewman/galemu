@@ -46,6 +46,29 @@ class IndexMixin:
         self._update_q(False)
         return 14
 
+    def _op_ld_hl_nn(self) -> int:
+        value = self._read_operand_word()
+        self.h = (value >> 8) & 0xFF
+        self.l = value & 0xFF
+        self._update_q(False)
+        return 10
+
+    def _op_ld_nn_hl(self) -> int:
+        addr = self._read_operand_word()
+        self.write_byte(addr, self.l)
+        self.wz = (addr + 1) & 0xFFFF
+        self.write_byte(self.wz, self.h)
+        self._update_q(False)
+        return 16
+
+    def _op_ld_hl_nn_from_mem(self) -> int:
+        addr = self._read_operand_word()
+        self.l = self.read_byte(addr)
+        self.wz = (addr + 1) & 0xFFFF
+        self.h = self.read_byte(self.wz)
+        self._update_q(False)
+        return 16
+
     def _op_prefix_ignored_basic(self, sub_opcode: int) -> int:
         if sub_opcode == 0x00:
             self._update_q(False)

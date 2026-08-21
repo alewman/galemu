@@ -2,11 +2,9 @@
 
 ## Method
 
-Measured on 2026-08-21 with CPython 3.12.10 on
-`Windows-11-10.0.26200-SP0`.  PyPy was checked with
-`Get-Command pypy3,pypy` and neither executable was available on `PATH`; no
-PyPy result is claimed.  The standard-library-only harness remains ready to run
-under either interpreter.
+Initial CPython measurements were taken on 2026-08-21 with CPython 3.12.10 on
+`Windows-11-10.0.26200-SP0`. The standard-library-only harness can run under
+either CPython or PyPy.
 
 The benchmark programs execute only through the public `Z80CPU.step()` path.
 Each sample constructs and initializes a fresh flat-memory host before starting
@@ -116,11 +114,45 @@ workload improved well beyond timing noise.  Its median T-state rate rose from
 
 An identical 500,000-instruction `block_io` profile reduced `_execute_ed()`
 self time from 0.172 to 0.045 seconds and cumulative time from 0.896 to 0.758
-seconds.  CPython therefore improved; PyPy was not measured because it remained
-unavailable on `PATH`.
+seconds. CPython therefore improved. PyPy was not available during this
+initial profiling pass; its subsequent independent benchmark is recorded below.
 
 The trade-off is a longer dispatch function.  It remains ordinary Python with
 one visible opcode per handler, introduces no generated table or runtime
 dependency, and is more directly traceable than the temporary mapping.  The
 complete post-change gate passed 2,546 tests with 2 expected optional ZEX skips,
 including 1,604 files / 1,604,000 vector cases, plus Ruff and `git diff --check`.
+
+## PyPy compatibility and benchmark
+
+PyPy 7.3.20 (Python 3.11.13, 64-bit Windows) was installed after the original
+CPython-only investigation. The core runs unchanged under PyPy when `src` is
+provided on `PYTHONPATH`; the full normal test/vector suite passed:
+
+```text
+2546 passed, 2 skipped in 70.55s
+FILES: 1604 passed, 0 not implemented (skipped), 0 failed
+TOTAL: 1604000 passed, 0 failed, 0 not implemented / 1604000 cases
+```
+
+The optional ZEX programs were intentionally not part of that normal command.
+Their separate PyPy certification result belongs in the validation record.
+
+The exact seven-sample benchmark command and 50,000-instruction excluded
+warmup from the CPython baseline were then run under PyPy. PyPy is a tracing
+JIT, so warmup matters: the first `base` sample was 0.033889 seconds, while the
+remaining samples clustered near 0.018 seconds. Median rates are therefore the
+appropriate comparison, not the first sample.
+
+| Workload | PyPy median | PyPy instructions/s | CPython optimized instructions/s | PyPy / CPython |
+| --- | ---: | ---: | ---: | ---: |
+| `base` | 0.018001s | 55,551,853 | 1,315,436 | 42.23x |
+| `indexed_cb` | 0.243066s | 4,114,104 | 701,613 | 5.86x |
+| `block_io` | 0.017753s | 56,327,873 | 1,255,850 | 44.85x |
+
+This is a substantial performance result without source specialization or a
+native extension. It is not evidence that every Python workload will improve by
+the same factor: the indexed-CB path remains comparatively less JIT-friendly,
+and benchmark rates are workload-specific. The standalone release should
+document PyPy as a supported, measured optional interpreter rather than making
+it a required runtime.

@@ -85,6 +85,24 @@ ZEXALL took 5,563.26 seconds.  Each test passed only after its runner observed
 the exerciser's `Tests complete` result with no `ERROR ****` report, preserving
 the documented all-`OK` certification boundary.
 
+## PyPy recertification — 2026-08-21
+
+The same unmodified core and certified executable hashes were independently
+rerun through the same optional integration suite under PyPy 7.3.20 (Python
+3.11.13, 64-bit Windows). `PYTHONPATH` was set to `src`, and
+`GALEMU_ZEX_DIR` pointed to the external directory containing the two hashed
+upstream binaries:
+
+```text
+pypy -m pytest tests/test_zex_integration.py -m integration -q --durations=2
+```
+
+Result: `2 passed in 677.50s (0:11:17)`. ZEXDOC took 345.50 seconds and
+ZEXALL took 331.88 seconds. As in the CPython run, each test completed only
+after observing `Tests complete` with no `ERROR ****` report. This confirms the
+complete long-sequence certification boundary on both CPython and PyPy; it does
+not change the scope limits below.
+
 ## Remaining scope boundary
 
 This evidence supports calling the package a **SingleStep-complete,

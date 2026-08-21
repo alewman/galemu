@@ -53,6 +53,10 @@ class IndexDispatchMixin:
             return self._op_inc_r(sub_opcode) + 4
         if sub_opcode in (0x05, 0x0D, 0x15, 0x1D, 0x3D):
             return self._op_dec_r(sub_opcode) + 4
+        if sub_opcode in (0x03, 0x13, 0x33):
+            return self._op_inc_rr(sub_opcode) + 4
+        if sub_opcode in (0x0B, 0x1B, 0x3B):
+            return self._op_dec_rr(sub_opcode) + 4
 
         plain_alu = {
             0x80,

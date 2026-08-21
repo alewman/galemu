@@ -64,6 +64,8 @@ class DispatchMixin:
             return self._op_dec_hl()
         if opcode == 0x27:
             return self._op_daa()
+        if opcode == 0x2F:
+            return self._op_cpl()
         if opcode == 0x07:
             return self._op_rlca()
         if opcode == 0x0F:

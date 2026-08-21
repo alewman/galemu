@@ -175,6 +175,15 @@ class ALUMixin:
         self._update_q(True)
         return 4
 
+    def _op_cpl(self) -> int:
+        """CPL -- complement A, setting H/N and X/Y from the result."""
+        self.a ^= 0xFF
+        self.f.h = 1
+        self.f.n = 1
+        self.f.set_xy(self.a)
+        self._update_q(True)
+        return 4
+
     def _add16(self, x: int, y: int, carry: int) -> int:
         result = x + y + carry
         self.f.c = 1 if result > 0xFFFF else 0

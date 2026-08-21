@@ -1,0 +1,59 @@
+# Z80 Core Validation Record
+
+The pure-Python `z80` package under `src/z80/` is deliberately isolated from
+Galaxian hardware. Its public `Z80CPU` API delegates memory and I/O to a host
+subclass, allowing the same instruction core to be reused in another machine.
+
+## Proven instruction-level coverage
+
+The repository carries the complete expected
+[SingleStepTests/z80](https://github.com/SingleStepTests/z80) file surface:
+2,537 opcode and prefix variants, each containing 1,000 initial-to-final CPU
+state vectors. The normal test suite verifies every supplied case, including
+base, CB, ED, DD, FD, DDCB, and FDCB forms.
+
+These vectors verify architectural state and instruction effects, including
+registers, flags, RAM effects, I/O ordering, `R`, WZ/MEMPTR, Q, alternate
+registers, and returned T-state counts. They do **not** make the core a
+cycle-by-cycle external-bus simulator.
+
+## ZEXDOC certification — 2026-08-21
+
+The core also completed the upstream ZEXDOC CP/M exerciser with no reported
+CRC errors. ZEXDOC validates long, stateful instruction sequences against CRCs
+obtained from a real Z80 and checks documented flags.
+
+| Field | Result |
+| --- | --- |
+| Upstream distribution | [agn453/ZEXALL](https://github.com/agn453/ZEXALL) |
+| Program | `zexdoc.com` |
+| Binary SHA-256 | `6E2DA55147A04F28D303D5DA6A1E6B771557AC244653590A0F24A2D39C8537E8` |
+| Result | `Tests complete`; every printed test group reported `OK` |
+| Executed instructions | 5,764,169,474 |
+| Returned T-states | 46,734,975,782 |
+| Wall time | 5,716.9 seconds (95.3 minutes) under CPython |
+
+The GPL-2.0 upstream binaries are intentionally not vendored. The test runner
+in `z80.zex` supplies only the CP/M startup convention plus the ZEX-used BDOS
+console services; it is not a general CP/M implementation.
+
+## Reproducing ZEX runs
+
+Download `zexdoc.com` and `zexall.com` from the upstream distribution into an
+external directory, set `GALEMU_ZEX_DIR` to that directory, and run:
+
+    python -m pytest tests/test_zex_integration.py -m integration -q
+
+The tests use a finite 10,000,000,000-instruction budget. They are opt-in
+because each full run is deliberately long under CPython.
+
+ZEXALL is the companion exerciser that includes undocumented flag bits. Its
+result belongs in this document once its long run completes.
+
+## Remaining scope boundary
+
+This evidence supports calling the package a **SingleStep-complete,
+ZEXDOC-certified pure-Python Z80 instruction core**. It does not yet certify a
+complete Z80 machine subsystem: external interrupt acceptance and service,
+EI-delay behavior, HALT wakeup, and cycle-by-cycle bus signaling/contention
+are separate CPU-lifecycle or machine-layer work.

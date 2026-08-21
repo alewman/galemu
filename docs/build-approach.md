@@ -57,6 +57,11 @@ interrupt modes) that's well suited to a long, autonomous, many-hours afk-develo
 run — register/RAM-state checks only; the cycle-by-cycle bus-state field in the test
 vectors can be ignored since exact bus timing isn't a goal here.
 
+That isolated core is now complete against the supplied SingleStepTests corpus and
+has also completed the long-running ZEXDOC CP/M exerciser without CRC errors. See
+[z80-core-validation.md](z80-core-validation.md) for reproducible evidence, exact
+scope boundaries, and the pending ZEXALL companion run.
+
 Practical note on the test data: each JSON file in the repo's `v1/` directory covers
 one opcode (or one prefixed-opcode variant), named after its hex byte(s) — e.g.
 `00.json`, `cb 00.json`, `ed 40.json`, `dd cb __ 00.json` (the `__` is a placeholder

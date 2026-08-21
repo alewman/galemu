@@ -98,6 +98,8 @@ class DispatchMixin:
             return self._op_pop_af()
         if opcode == 0xF5:
             return self._op_push_af()
+        if opcode == 0xF9:
+            return self._op_ld_sp_hl()
         if opcode == 0xD9:
             return self._op_exx()
         if opcode == 0xE3:

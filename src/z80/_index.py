@@ -322,6 +322,12 @@ class IndexMixin:
         self._update_q(False)
         return 10
 
+    def _op_ld_sp_hl(self) -> int:
+        """LD SP,HL -- copy HL into SP."""
+        self.sp = self._hl()
+        self._update_q(False)
+        return 6
+
     def _op_pop_de(self) -> int:
         value = self._pop_word()
         self.d = (value >> 8) & 0xFF

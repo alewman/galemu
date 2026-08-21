@@ -64,6 +64,13 @@ class ControlMixin:
         self._update_q(False)
         return 4
 
+    def _op_interrupt_enable(self, enabled: bool) -> int:
+        """DI/EI -- update both interrupt-enable flip-flops."""
+        self.iff1 = enabled
+        self.iff2 = enabled
+        self._update_q(False)
+        return 4
+
     def _op_call(self, opcode: int) -> int:
         self.wz = self._read_operand_word()
         if opcode != 0xCD and not self._cond_true((opcode >> 3) & 0x07):

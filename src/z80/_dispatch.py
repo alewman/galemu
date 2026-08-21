@@ -106,6 +106,10 @@ class DispatchMixin:
             return self._op_jp_hl()
         if opcode == 0xEB:
             return self._op_ex_de_hl()
+        if opcode == 0xF3:
+            return self._op_interrupt_enable(False)
+        if opcode == 0xFB:
+            return self._op_interrupt_enable(True)
         raise NotImplementedError(
             f"unhandled opcode 0x{opcode:02X} at PC 0x{(self.pc - 1) & 0xFFFF:04X}"
         )

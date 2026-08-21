@@ -236,6 +236,10 @@ class IndexDispatchMixin:
             return self._op_push_af() + 4
         if sub_opcode == 0xF9:
             return self._op_ld_sp_index(prefix)
+        if sub_opcode == 0xF3:
+            return self._op_interrupt_enable(False) + 4
+        if sub_opcode == 0xFB:
+            return self._op_interrupt_enable(True) + 4
 
         if sub_opcode == 0xC1:
             return self._op_pop_rr(sub_opcode) + 4

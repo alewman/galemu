@@ -46,6 +46,23 @@ class IndexMixin:
         self._update_q(False)
         return 14
 
+    def _op_ld_nn_index(self, prefix: int) -> int:
+        addr = self._read_operand_word()
+        index = self._get_index(prefix)
+        self.write_byte(addr, index & 0xFF)
+        self.wz = (addr + 1) & 0xFFFF
+        self.write_byte(self.wz, index >> 8)
+        self._update_q(False)
+        return 20
+
+    def _op_ld_index_nn_from_mem(self, prefix: int) -> int:
+        addr = self._read_operand_word()
+        low = self.read_byte(addr)
+        self.wz = (addr + 1) & 0xFFFF
+        self._set_index(prefix, low | (self.read_byte(self.wz) << 8))
+        self._update_q(False)
+        return 20
+
     def _op_ld_a_index_h(self, prefix: int) -> int:
         self.a = self._index_high_byte(prefix)
         self._update_q(False)

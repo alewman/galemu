@@ -153,8 +153,12 @@ class IndexDispatchMixin:
             return self._op_add_index_rr(prefix, sub_opcode)
         if sub_opcode == 0x21:
             return self._op_ld_index_nn(prefix)
+        if sub_opcode == 0x22:
+            return self._op_ld_nn_index(prefix)
         if sub_opcode == 0x23:
             return self._op_inc_index(prefix)
+        if sub_opcode == 0x2A:
+            return self._op_ld_index_nn_from_mem(prefix)
         if sub_opcode == 0x2B:
             return self._op_dec_index(prefix)
         if sub_opcode == 0x34:

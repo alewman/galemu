@@ -57,6 +57,32 @@ class IndexDispatchMixin:
             return self._op_inc_rr(sub_opcode) + 4
         if sub_opcode in (0x0B, 0x1B, 0x3B):
             return self._op_dec_rr(sub_opcode) + 4
+        if sub_opcode in (0x06, 0x0E, 0x16, 0x1E, 0x3E):
+            return self._op_ld_r_n(sub_opcode) + 4
+        if sub_opcode in (0x0A, 0x1A):
+            return self._op_ld_a_irr(self._bc() if sub_opcode == 0x0A else self._de()) + 4
+        if sub_opcode in (0x02, 0x12):
+            return self._op_ld_irr_a(self._bc() if sub_opcode == 0x02 else self._de()) + 4
+        if sub_opcode == 0x3A:
+            return self._op_ld_a_inn() + 4
+        if sub_opcode == 0x32:
+            return self._op_ld_inn_a() + 4
+        if sub_opcode == 0xDB:
+            return self._op_in_a_n() + 4
+        if sub_opcode == 0xD3:
+            return self._op_out_n_a() + 4
+        if sub_opcode in (0x18, 0x20, 0x28, 0x30, 0x38):
+            return self._op_jr(sub_opcode) + 4
+        if sub_opcode == 0x27:
+            return self._op_daa() + 4
+        if sub_opcode == 0x07:
+            return self._op_rlca() + 4
+        if sub_opcode == 0x0F:
+            return self._op_rrca() + 4
+        if sub_opcode == 0x17:
+            return self._op_rla() + 4
+        if sub_opcode == 0x1F:
+            return self._op_rra() + 4
 
         plain_alu = {
             0x80,

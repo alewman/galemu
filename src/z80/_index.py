@@ -69,6 +69,25 @@ class IndexMixin:
         self._update_q(False)
         return 16
 
+    def _op_ld_nn_rr(self, pair_index: int) -> int:
+        """LD (nn),rr for the ED-prefixed register-pair transfer forms."""
+        addr = self._read_operand_word()
+        value = self._read_pair(pair_index)
+        self.write_byte(addr, value & 0xFF)
+        self.wz = (addr + 1) & 0xFFFF
+        self.write_byte(self.wz, value >> 8)
+        self._update_q(False)
+        return 20
+
+    def _op_ld_rr_nn_from_mem(self, pair_index: int) -> int:
+        """LD rr,(nn) for the ED-prefixed register-pair transfer forms."""
+        addr = self._read_operand_word()
+        low = self.read_byte(addr)
+        self.wz = (addr + 1) & 0xFFFF
+        self._write_pair(pair_index, low | (self.read_byte(self.wz) << 8))
+        self._update_q(False)
+        return 20
+
     def _op_prefix_ignored_basic(self, sub_opcode: int) -> int:
         if sub_opcode == 0x00:
             self._update_q(False)

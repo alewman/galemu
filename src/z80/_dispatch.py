@@ -145,6 +145,10 @@ class DispatchMixin:
             return self._op_adc_hl_rr(opcode)
         if opcode in (0x42, 0x52, 0x62, 0x72):
             return self._op_sbc_hl_rr(opcode)
+        if opcode in (0x43, 0x53, 0x63, 0x73):
+            return self._op_ld_nn_rr((opcode >> 4) & 0x03)
+        if opcode in (0x4B, 0x5B, 0x6B, 0x7B):
+            return self._op_ld_rr_nn_from_mem((opcode >> 4) & 0x03)
         if 0x40 <= opcode <= 0x78 and (opcode & 0x07) == 0:
             return self._op_in_r_c(opcode)
         if 0x41 <= opcode <= 0x79 and (opcode & 0x07) == 1:

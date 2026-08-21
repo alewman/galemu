@@ -245,6 +245,39 @@ class IndexMixin:
         self._update_q(False)
         return 10
 
+    def _op_pop_de(self) -> int:
+        value = self._pop_word()
+        self.d = (value >> 8) & 0xFF
+        self.e = value & 0xFF
+        self._update_q(False)
+        return 10
+
+    def _op_push_de(self) -> int:
+        self._push_word(self._de())
+        self._update_q(False)
+        return 11
+
+    def _op_pop_af(self) -> int:
+        value = self._pop_word()
+        self.a = (value >> 8) & 0xFF
+        self.f.byte = value & 0xFF
+        self._update_q(False)
+        return 10
+
+    def _op_push_af(self) -> int:
+        self._push_word((self.a << 8) | self.f.byte)
+        self._update_q(False)
+        return 11
+
+    def _op_exx(self) -> int:
+        bc, de, hl = self._bc(), self._de(), self._hl()
+        self._write_pair(0, self.bc_)
+        self._write_pair(1, self.de_)
+        self._write_pair(2, self.hl_)
+        self.bc_, self.de_, self.hl_ = bc, de, hl
+        self._update_q(False)
+        return 4
+
     def _index_displacement_addr(self, prefix: int) -> int:
         displacement = self._read_operand_byte()
         if displacement >= 0x80:

@@ -42,6 +42,8 @@ class DispatchMixin:
             return self._op_ld_inn_a()
         if opcode == 0x21:
             return self._op_ld_hl_nn()
+        if opcode in (0x37, 0x3F):
+            return self._op_scf_ccf(opcode, prefixed=False)
         if opcode == 0x22:
             return self._op_ld_nn_hl()
         if opcode == 0x2A:

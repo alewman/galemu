@@ -95,6 +95,8 @@ class IndexDispatchMixin:
             return self._op_daa() + 4
         if sub_opcode == 0x2F:
             return self._op_cpl() + 4
+        if sub_opcode in (0x37, 0x3F):
+            return self._op_scf_ccf(sub_opcode, prefixed=True) + 4
         if sub_opcode == 0x07:
             return self._op_rlca() + 4
         if sub_opcode == 0x0F:

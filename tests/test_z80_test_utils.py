@@ -147,7 +147,7 @@ def test_run_test_case_raises_custom_exception_for_unimplemented_opcode(
             **real_case["initial"],
             "ram": [
                 [real_case["initial"]["pc"], 0xDD],
-                [(real_case["initial"]["pc"] + 1) & 0xFFFF, 0x37],
+                [(real_case["initial"]["pc"] + 1) & 0xFFFF, 0xED],
             ],
         },
         "final": real_case["final"],

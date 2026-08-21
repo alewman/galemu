@@ -506,7 +506,7 @@ def _main() -> None:
         assert cpu.read_byte(0x0100) == 0x00, hex(cpu.read_byte(0x0100))
 
         unsupported_case = {
-            "initial": {**case["initial"], "ram": [[0x0100, 0xDD], [0x0101, 0x37]]},
+            "initial": {**case["initial"], "ram": [[0x0100, 0xDD], [0x0101, 0xED]]},
             "final": case["final"],
         }
         try:

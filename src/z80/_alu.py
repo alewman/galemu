@@ -184,6 +184,22 @@ class ALUMixin:
         self._update_q(True)
         return 4
 
+    def _op_scf_ccf(self, opcode: int, *, prefixed: bool) -> int:
+        """SCF/CCF, including their Q-sensitive undocumented X/Y behavior."""
+        if self.q and not prefixed:
+            self.f.set_xy(0)
+        old_carry = self.f.c
+        if opcode == 0x37:
+            self.f.c = 1
+            self.f.h = 0
+        else:
+            self.f.c = old_carry ^ 1
+            self.f.h = old_carry
+        self.f.n = 0
+        self.f.set_xy(self.f.byte | self.a)
+        self._update_q(True)
+        return 4
+
     def _add16(self, x: int, y: int, carry: int) -> int:
         result = x + y + carry
         self.f.c = 1 if result > 0xFFFF else 0

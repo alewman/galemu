@@ -8,6 +8,8 @@ class IndexDispatchMixin:
         if sub_opcode == 0xCB:
             displacement = self._read_operand_byte()
             cb_opcode = self._read_operand_byte()
+            if cb_opcode <= 0x3F:
+                return self._op_index_rot(prefix, displacement, cb_opcode)
             if 0x40 <= cb_opcode <= 0x7F:
                 return self._op_index_bit(prefix, displacement, cb_opcode)
             prefix_addr = (self.pc - 4) & 0xFFFF

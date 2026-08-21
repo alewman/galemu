@@ -331,6 +331,18 @@ class IndexMixin:
         self._update_q(True)
         return 20
 
+    def _op_index_rot(self, prefix: int, displacement: int, sub_opcode: int) -> int:
+        if displacement >= 0x80:
+            displacement -= 0x100
+        self.wz = (self._get_index(prefix) + displacement) & 0xFFFF
+        value = self._rot_apply((sub_opcode >> 3) & 0x07, self.read_byte(self.wz))
+        self.write_byte(self.wz, value)
+        dest = sub_opcode & 0x07
+        if dest != 6:
+            self._write_reg(dest, value)
+        self._update_q(True)
+        return 23
+
     def _op_inc_index_mem(self, prefix: int) -> int:
         addr = self._index_displacement_addr(prefix)
         self.write_byte(addr, self._inc(self.read_byte(addr)))

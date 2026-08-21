@@ -115,8 +115,7 @@ def test_decode_and_execute_fetches_index_prefix_and_raises_for_unknown_subopcod
     cpu = MemoryCPU()
     cpu.pc = 0x1234
     cpu.write_byte(0x1234, 0xDD)
-    cpu.write_byte(0x1235, 0xCB)
-    cpu.write_byte(0x1237, 0xC0)  # DDCB SET remains unimplemented.
+    cpu.write_byte(0x1235, 0x37)  # DD SCF remains unimplemented.
     with pytest.raises(NotImplementedError):
         cpu.decode_and_execute()
     assert cpu.pc == 0x1235

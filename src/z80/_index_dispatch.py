@@ -12,6 +12,10 @@ class IndexDispatchMixin:
                 return self._op_index_rot(prefix, displacement, cb_opcode)
             if 0x40 <= cb_opcode <= 0x7F:
                 return self._op_index_bit(prefix, displacement, cb_opcode)
+            if 0x80 <= cb_opcode <= 0xBF:
+                return self._op_index_res_set(prefix, displacement, cb_opcode, set_bit=False)
+            if cb_opcode >= 0xC0:
+                return self._op_index_res_set(prefix, displacement, cb_opcode, set_bit=True)
             prefix_addr = (self.pc - 4) & 0xFFFF
             self.pc = (prefix_addr + 1) & 0xFFFF
             raise NotImplementedError(

@@ -143,6 +143,9 @@ routes keyboard transitions through `set_input()`: arrows (move), Space (fire), 
 into its 224×256 cabinet portrait orientation. It was smoke-tested headlessly against
 the verified local ROM through 90 vblanks (646,976 instructions), producing a non-black
 native frame; the local screenshot stays outside the repository with the ROM assets.
+The complete cabinet path also has ROM-gated evidence: a deterministic coin pulse
+(vblanks 300–420), then a start pulse (480–600), reaches a gameplay frame at vblank 900.
+Its immutable RGB-byte SHA-256 is asserted rather than storing any ROM-derived image.
 
 ## Visibility and determinism contract
 

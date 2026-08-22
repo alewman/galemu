@@ -27,7 +27,7 @@ registers repeat at multiple addresses — this is normal for late-70s designs a
 | `0x6800` | mirrored every `0x0800` | R | Input port **IN1** — start 1, start 2, coin/bonus DIP switches |
 | `0x6800`-`0x6807` | mirrored | W | Discrete sound: tone-generator enables, HIT/FIRE triggers, volume (see [sound-hardware.md](sound-hardware.md)) |
 | `0x7000` | mirrored every `0x0800` | R | Input port **IN2** — bonus-life / lives DIP switches |
-| `0x7001` | mirrored | W | IRQ enable/acknowledge (main CPU interrupt, driven off vblank) |
+| `0x7001` | mirrored | W | Vblank NMI-enable latch (main CPU non-maskable interrupt) |
 | `0x7004` | mirrored | W | Starfield enable (1 = stars drawn, 0 = off) |
 | `0x7006` | mirrored | W | Flip screen X (cocktail/cabinet support) |
 | `0x7007` | mirrored | W | Flip screen Y |
@@ -45,6 +45,7 @@ control feels wrong; standard bit assignment is)
 
 ## Interrupts
 
-A single maskable interrupt fires once per video frame (on vblank), gated by the
-`0x7001` enable/acknowledge register. There is no NMI on plain Galaxian (some
-derivative boards use one; this board does not).
+A non-maskable interrupt is generated once per video frame at vblank when the
+`0x7001` enable latch is set. The Z80 enters its NMI handler at `0x0066`; maskable
+interrupt flip-flops do not gate this signal. Despite the traditional driver naming,
+the latch does not select a Z80 maskable IRQ on this parent board.

@@ -8,6 +8,7 @@ from typing import Any
 
 from z80_python import Z80CPU
 
+from galemu.devices import decode_sound_write, route_input
 from galemu.roms import load_program_roms
 
 CPU_T_STATES_PER_FRAME = 50_688
@@ -85,6 +86,11 @@ class InputPorts:
     in0: int = 0x00
     in1: int = 0x00
     in2: int = 0x04
+
+    def as_tuple(self) -> tuple[int, int, int]:
+        """Return the port bytes in their CPU-visible order."""
+
+        return self.in0, self.in1, self.in2
 
 
 class GalaxianBoard(Z80CPU):
@@ -219,6 +225,13 @@ class GalaxianBoard(Z80CPU):
             object_ram=bytes(self.object_ram),
         )
 
+    def set_input(self, control: str, pressed: bool) -> None:
+        """Apply a documented active-high cabinet-control transition."""
+
+        self.inputs.in0, self.inputs.in1, self.inputs.in2 = route_input(
+            self.inputs.as_tuple(), control, pressed
+        )
+
     def _write_device(self, addr: int, value: int) -> None:
         canonical = addr & 0xF807
         if canonical == 0x7001:
@@ -233,12 +246,12 @@ class GalaxianBoard(Z80CPU):
         elif canonical == 0x7007:
             self.flip_y = bool(value & 1)
             self._record("flip_y", addr, value)
-        elif 0x6000 <= canonical <= 0x6007:
+        elif 0x6000 <= canonical <= 0x6003:
             self._record(_system_write_kind(canonical), addr, value)
-        elif 0x6800 <= canonical <= 0x6807:
-            self._record("sound_control", addr, value)
-        elif canonical == 0x7800:
-            self._record("sound_pitch", addr, value)
+        else:
+            sound_event = decode_sound_write(addr, value)
+            if sound_event is not None:
+                self._record(sound_event.kind, addr, sound_event.value)
 
     def _record(self, kind: str, address: int, value: int) -> None:
         self.events.append(
@@ -306,7 +319,7 @@ def _system_write_kind(canonical_address: int) -> str:
         0x6001: "start_lamp_2",
         0x6002: "coin_lockout",
         0x6003: "coin_counter",
-    }.get(canonical_address, "sound_background")
+    }[canonical_address]
 
 
 _SNAPSHOT_REGISTERS = (

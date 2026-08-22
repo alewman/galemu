@@ -61,6 +61,39 @@ def test_default_inputs_match_the_documented_galaxian_board_configuration() -> N
     assert (board.inputs.in0, board.inputs.in1, board.inputs.in2) == (0x00, 0x00, 0x04)
 
 
+def test_documented_input_routes_update_cpu_visible_active_high_bits() -> None:
+    board = make_board()
+
+    board.set_input("player_1_fire", True)
+    board.set_input("start_2", True)
+
+    assert (board.read_byte(0x6000), board.read_byte(0x6800), board.read_byte(0x7000)) == (
+        0x10,
+        0x02,
+        0x04,
+    )
+
+
+def test_board_records_semantic_discrete_sound_events() -> None:
+    board = make_board()
+
+    board.write_byte(0x6004, 1)
+    board.write_byte(0x6801, 1)
+    board.write_byte(0x6803, 1)
+    board.write_byte(0x6805, 1)
+    board.write_byte(0x6807, 1)
+    board.write_byte(0x7FFF, 0x42)
+
+    assert [(event.kind, event.value) for event in board.events] == [
+        ("sound_background_resistor", 1),
+        ("sound_tone_enable", 1),
+        ("sound_hit", 1),
+        ("sound_fire", 1),
+        ("sound_volume", 1),
+        ("sound_pitch", 0x42),
+    ]
+
+
 def test_input_read_trace_is_deterministic_and_bounded() -> None:
     board = GalaxianBoard(bytes(range(256)) * 40, input_trace_limit=2)
     board.inputs.in0 = 0x12

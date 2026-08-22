@@ -118,6 +118,11 @@ groups, and the source-backed bullet geometry/colors. Board-screen flips, viewpo
 cropping, and layer compositing remain explicit later transforms. The starfield now
 builds its fixed 17-bit LFSR source deterministically and applies the native scroll and
 twinkle transform. These transforms have no pygame or ROM-file dependency.
+The remaining device transforms are also explicit: active-high cabinet controls route
+through a pure port-bit mapping that preserves DIP-switch bits, and every mapped
+discrete-sound write decodes into a typed semantic event (background resistor, tone
+enable, hit, fire, volume, or pitch). The board records those normalized events in its
+deterministic trace while the pure mapping remains available to the future pygame shell.
 
 ### M5: Interactive composition
 

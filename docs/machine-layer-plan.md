@@ -104,6 +104,10 @@ ROM:
 6. input-bit routing; and
 7. sound-register-to-semantic-event mapping.
 
+**Current evidence:** the color-PROM resistor DAC is implemented as pure byte-to-RGB
+decoding, with unit fixtures for each channel's full-scale and mixed-weight outputs.
+It has no pygame or ROM-file dependency.
+
 ### M5: Interactive composition
 
 Compose M4 outputs into pygame, then verify attract screens, sprite layering,

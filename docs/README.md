@@ -34,6 +34,7 @@ verified parent set locally at `rom/galaxian/` to run the command-line host or t
 | [rom-manifest.md](rom-manifest.md) | Every ROM file: size, CRC32/SHA1, which memory region/offset it loads at |
 | [memory-map.md](memory-map.md) | Full Z80 address map: RAM, video RAM, sprite RAM, I/O ports, sound registers |
 | [video-hardware.md](video-hardware.md) | Resolution/timing, tilemap layout, sprite layout, palette decode, starfield algorithm, bullet rendering |
+| [gfx-bitplane-spec.md](gfx-bitplane-spec.md) | Exact two-plane byte/bit layout for 8×8 tiles and 16×16 sprites |
 | [sound-hardware.md](sound-hardware.md) | The discrete (non-chip) sound circuit, its register map, and a practical pygame equivalent |
 | [gameplay-reference.md](gameplay-reference.md) | Enemy formation, scoring, controls, attract-mode text |
 | [build-approach.md](build-approach.md) | **Read this before writing any code.** True Z80 emulation vs. native recreation, staged build plan, risk notes |

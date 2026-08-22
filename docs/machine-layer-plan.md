@@ -106,7 +106,9 @@ ROM:
 
 **Current evidence:** the color-PROM resistor DAC is implemented as pure byte-to-RGB
 decoding, with unit fixtures for each channel's full-scale and mixed-weight outputs.
-It has no pygame or ROM-file dependency.
+The pure graphics transform also decodes the complete 4 KiB two-plane region into 256
+8×8 tiles and 64 16×16 sprites, with synthetic fixtures covering bit order, high code
+indices, and sprite quadrants. Neither transform has a pygame or ROM-file dependency.
 
 ### M5: Interactive composition
 

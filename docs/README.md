@@ -43,8 +43,8 @@ python -m galemu --rom-directory rom/galaxian --display --scale 3 --record demo.
 
 From Windows Explorer, double-click `run-galemu.bat` to launch the emulator, or
 double-click `record-demo.bat` to launch it and save the recording as `demo.mp4` beside
-the batch file. The launchers use a project `.venv` when present, then the known local
-validation environment, and finally `python` from `PATH`.
+the batch file. The launchers use a project `.venv` when present, then `python` from
+`PATH`.
 
 Recording requires `ffmpeg` on `PATH`. Close the window or press Escape to finalize the
 MP4. The recorder writes every emulated $60.606$ Hz frame and the corresponding pure

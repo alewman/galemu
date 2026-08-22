@@ -135,6 +135,13 @@ pixel screenshot alone for the board-level correctness gate.
 and palette assets load independently of the program ROM, while the 256×224 tilemap
 palette-index frame maps to immutable RGB rows without pygame. This keeps the first
 pygame adapter mechanical and makes its visual inputs independently testable.
+The pure compositor now covers MAME-derived star RGB levels, transparent tile pens,
+sprite slot priority, bullets, and board flips. The optional `pygame-ce` display extra
+loads only after those transforms, advances the real board one vblank at a time, and
+routes keyboard transitions through `set_input()`: arrows (move), Space (fire), 1/2
+(start), and 5 (coin). It was smoke-tested headlessly against the verified local ROM
+through 90 vblanks (646,976 instructions), producing a non-black native frame; the
+local screenshot stays outside the repository with the ROM assets.
 
 ## Visibility and determinism contract
 

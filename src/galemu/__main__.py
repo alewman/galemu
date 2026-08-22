@@ -17,15 +17,29 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--rom-directory", type=Path, required=True)
     parser.add_argument("--instructions", type=int, default=5_000)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--display", action="store_true", help="open the optional pygame display")
+    parser.add_argument("--scale", type=int, default=3, help="integer native-raster display scale")
     args = parser.parse_args(argv)
 
     if args.instructions < 0:
         parser.error("--instructions must be non-negative")
+    if args.scale < 1:
+        parser.error("--scale must be at least one")
 
     try:
-        board = GalaxianBoard.from_rom_directory(args.rom_directory)
+        board = GalaxianBoard.from_rom_directory(args.rom_directory, enable_vblank=args.display)
     except RomValidationError as error:
         parser.error(f"invalid ROM directory: {error}")
+    if args.display:
+        from galemu.display import FrameComposer, run_window
+
+        try:
+            run_window(
+                board, FrameComposer.from_rom_directory(args.rom_directory), scale=args.scale
+            )
+        except RuntimeError as error:
+            parser.error(str(error))
+        return 0
     for _ in range(args.instructions):
         board.step()
 

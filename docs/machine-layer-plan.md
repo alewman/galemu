@@ -108,7 +108,11 @@ ROM:
 decoding, with unit fixtures for each channel's full-scale and mixed-weight outputs.
 The pure graphics transform also decodes the complete 4 KiB two-plane region into 256
 8×8 tiles and 64 16×16 sprites, with synthetic fixtures covering bit order, high code
-indices, and sprite quadrants. Neither transform has a pygame or ROM-file dependency.
+indices, and sprite quadrants. The tilemap transform composes the visible 32×28 tile
+area into 32-entry palette indices, verifies the 1 KiB tile and 64-byte attribute RAM
+shapes, and applies the documented odd-byte per-column color group. It deliberately
+leaves the paired horizontal-scroll byte as a later explicit transform because plain
+Galaxian does not use it. These transforms have no pygame or ROM-file dependency.
 
 ### M5: Interactive composition
 

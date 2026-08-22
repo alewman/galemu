@@ -28,6 +28,14 @@ PROGRAM_ROM_SPECS = (
 )
 
 PROGRAM_ROM_SIZE = 0x2800
+GRAPHICS_ROM_SPECS = (
+    RomSpec("1h.bin", 0x0000, 0x0800, 0x39FB43A4, "4755609bd974976f04855d51e08ec0d62ab4bc07"),
+    RomSpec("1k.bin", 0x0800, 0x0800, 0x7E3F56A2, "a9795d8b7388f404f3b0e2c6ce15d713a4c5bafa"),
+)
+GRAPHICS_ROM_SIZE = 0x1000
+PALETTE_PROM_SPEC = RomSpec(
+    "6l.bpr", 0x0000, 0x0020, 0xC3AC9467, "f382ad5a34d282056c78a5ec00c30ec43772bae2"
+)
 
 
 class RomValidationError(ValueError):
@@ -42,17 +50,43 @@ def load_program_roms(rom_directory: Path) -> bytes:
     documented length, CRC32, and SHA-1 before its bytes are accepted.
     """
 
-    image = bytearray(PROGRAM_ROM_SIZE)
-    for spec in PROGRAM_ROM_SPECS:
+    return _load_rom_region(rom_directory, PROGRAM_ROM_SPECS, PROGRAM_ROM_SIZE, "program ROM")
+
+
+def load_graphics_rom(rom_directory: Path) -> bytes:
+    """Load the verified 4 KiB graphics region used by both tiles and sprites."""
+
+    return _load_rom_region(rom_directory, GRAPHICS_ROM_SPECS, GRAPHICS_ROM_SIZE, "graphics ROM")
+
+
+def load_palette_prom(rom_directory: Path) -> bytes:
+    """Load the verified 32-byte color PROM for the parent board's palette."""
+
+    path = rom_directory / PALETTE_PROM_SPEC.filename
+    try:
+        contents = path.read_bytes()
+    except FileNotFoundError as error:
+        raise RomValidationError(f"missing required palette PROM: {path}") from error
+    _validate_rom(path, contents, PALETTE_PROM_SPEC)
+    return contents
+
+
+def _load_rom_region(
+    rom_directory: Path,
+    specs: tuple[RomSpec, ...],
+    size: int,
+    region_name: str,
+) -> bytes:
+    image = bytearray(size)
+    for spec in specs:
         path = rom_directory / spec.filename
         try:
             contents = path.read_bytes()
         except FileNotFoundError as error:
-            raise RomValidationError(f"missing required program ROM: {path}") from error
+            raise RomValidationError(f"missing required {region_name}: {path}") from error
 
         _validate_rom(path, contents, spec)
         image[spec.offset : spec.offset + spec.size] = contents
-
     return bytes(image)
 
 

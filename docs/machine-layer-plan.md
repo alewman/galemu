@@ -131,6 +131,11 @@ starfield motion, controls, and approximate sound perceptually. Capture referenc
 screenshots and small trace excerpts as review artifacts, but do not mistake a
 pixel screenshot alone for the board-level correctness gate.
 
+**Current evidence:** M5 begins with a pure native-raster boundary: verified graphics
+and palette assets load independently of the program ROM, while the 256×224 tilemap
+palette-index frame maps to immutable RGB rows without pygame. This keeps the first
+pygame adapter mechanical and makes its visual inputs independently testable.
+
 ## Visibility and determinism contract
 
 Every subsystem must expose a small testable state surface:

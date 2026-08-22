@@ -112,7 +112,11 @@ indices, and sprite quadrants. The tilemap transform composes the visible 32×28
 area into 32-entry palette indices, verifies the 1 KiB tile and 64-byte attribute RAM
 shapes, and applies the documented odd-byte per-column color group. It deliberately
 leaves the paired horizontal-scroll byte as a later explicit transform because plain
-Galaxian does not use it. These transforms have no pygame or ROM-file dependency.
+Galaxian does not use it. Sprite and bullet decoders now produce immutable descriptors
+from their distinct 32-byte RAM regions, preserving slot order, sprite flips and color
+groups, and the source-backed bullet geometry/colors. Board-screen flips, viewport
+cropping, and layer compositing remain explicit later transforms. These transforms have
+no pygame or ROM-file dependency.
 
 ### M5: Interactive composition
 

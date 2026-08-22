@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from typing import Literal
+
 type RGB = tuple[int, int, int]
 type PixelRows = tuple[tuple[int, ...], ...]
 
@@ -16,6 +19,40 @@ TILEMAP_RAM_SIZE = 0x400
 ATTRIBUTE_RAM_SIZE = 0x40
 TILE_WIDTH = 8
 TILE_HEIGHT = 8
+SPRITE_RAM_SIZE = 0x20
+BULLET_RAM_SIZE = 0x20
+SPRITE_SLOT_COUNT = SPRITE_RAM_SIZE // 4
+BULLET_SLOT_COUNT = BULLET_RAM_SIZE // 4
+MISSILE_SLOT = BULLET_SLOT_COUNT - 1
+BULLET_YELLOW: RGB = (0xEF, 0xEF, 0x00)
+BULLET_WHITE: RGB = (0xEF, 0xEF, 0xEF)
+BULLET_PIXELS: PixelRows = ((1, 1, 1, 1),)
+
+
+@dataclass(frozen=True)
+class SpriteDescriptor:
+    """One uncomposited 16x16 sprite in native Galaxian raster coordinates."""
+
+    slot: int
+    code: int
+    x: int
+    y: int
+    color_group: int
+    flip_x: bool
+    flip_y: bool
+    pixels: PixelRows
+
+
+@dataclass(frozen=True)
+class BulletDescriptor:
+    """One uncomposited native-raster bullet, including its fixed 4x1 shape."""
+
+    slot: int
+    kind: Literal["shell", "missile"]
+    x: int
+    y: int
+    color: RGB
+    pixels: PixelRows = BULLET_PIXELS
 
 
 def decode_palette_entry(value: int) -> RGB:
@@ -74,6 +111,51 @@ def compose_tilemap(
     )
 
 
+def decode_sprite_descriptors(
+    sprite_ram: bytes,
+    sprites: tuple[PixelRows, ...],
+) -> tuple[SpriteDescriptor, ...]:
+    """Decode all eight sprite-RAM entries without applying board screen flips."""
+
+    if len(sprite_ram) != SPRITE_RAM_SIZE:
+        raise ValueError(
+            f"expected a {SPRITE_RAM_SIZE}-byte sprite RAM, got {len(sprite_ram)} bytes"
+        )
+    _validate_decoded_sprites(sprites)
+    return tuple(
+        SpriteDescriptor(
+            slot=offset // 4,
+            code=sprite_ram[offset + 1] & 0x3F,
+            x=sprite_ram[offset + 3] + 1,
+            y=240 - sprite_ram[offset],
+            color_group=sprite_ram[offset + 2] & 0x07,
+            flip_x=bool(sprite_ram[offset + 1] & 0x40),
+            flip_y=bool(sprite_ram[offset + 1] & 0x80),
+            pixels=sprites[sprite_ram[offset + 1] & 0x3F],
+        )
+        for offset in range(0, SPRITE_RAM_SIZE, 4)
+    )
+
+
+def decode_bullet_descriptors(bullet_ram: bytes) -> tuple[BulletDescriptor, ...]:
+    """Decode Galaxian's shells and missile into native raster coordinates."""
+
+    if len(bullet_ram) != BULLET_RAM_SIZE:
+        raise ValueError(
+            f"expected a {BULLET_RAM_SIZE}-byte bullet RAM, got {len(bullet_ram)} bytes"
+        )
+    return tuple(
+        BulletDescriptor(
+            slot=offset // 4,
+            kind="missile" if offset // 4 == MISSILE_SLOT else "shell",
+            x=251 - bullet_ram[offset + 3],
+            y=255 - bullet_ram[offset + 1],
+            color=BULLET_YELLOW if offset // 4 == MISSILE_SLOT else BULLET_WHITE,
+        )
+        for offset in range(0, BULLET_RAM_SIZE, 4)
+    )
+
+
 def _validate_gfx_rom(gfx_rom: bytes) -> None:
     if len(gfx_rom) != GFX_ROM_SIZE:
         raise ValueError(f"expected a {GFX_ROM_SIZE}-byte graphics ROM, got {len(gfx_rom)} bytes")
@@ -98,6 +180,17 @@ def _validate_tilemap_inputs(
         for tile in tiles
     ):
         raise ValueError("decoded tiles must contain 256 8x8 rows of 2bpp pixel values")
+
+
+def _validate_decoded_sprites(sprites: tuple[PixelRows, ...]) -> None:
+    if len(sprites) != SPRITE_COUNT:
+        raise ValueError(f"expected {SPRITE_COUNT} decoded sprites, got {len(sprites)}")
+    if any(
+        len(sprite) != 16
+        or any(len(row) != 16 or any(not 0 <= pixel <= 3 for pixel in row) for row in sprite)
+        for sprite in sprites
+    ):
+        raise ValueError("decoded sprites must contain 64 16x16 rows of 2bpp pixel values")
 
 
 def _decode_image(gfx_rom: bytes, offset: int, width: int, height: int) -> PixelRows:

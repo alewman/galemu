@@ -123,6 +123,22 @@ used per entry:
 - Entries 0-6: player "shells" (rendered as a short white vertical streak).
 - Entry 7: the enemy "missile"/bomb (rendered yellow).
 
+In the board's unrotated 256×256 raster coordinates, derive the four-pixel-wide,
+one-pixel-high segment exactly as follows:
+
+```
+source_y    = bulletram[offset + 1]
+source_x    = bulletram[offset + 3]
+raster_y    = 255 - source_y
+raster_x    = 251 - source_x  # left edge after the hardware's four x decrements
+pixel_shape = ((1, 1, 1, 1),)
+```
+
+The physical portrait monitor rotates that logical horizontal segment, producing the
+vertical streak seen by the player. The shell color is `(239, 239, 239)` and the
+missile color is `(239, 239, 0)`. Board flip handling and conversion to the final
+224-pixel visible viewport remain composition concerns, rather than descriptor decode.
+
 A real hardware limitation worth reproducing for authenticity (and because it's the
 actual reason the player can only have one shot in flight): there is only one Y-match
 comparator for shells and one for missiles, so only one shell and one missile can

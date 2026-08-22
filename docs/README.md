@@ -41,6 +41,11 @@ Add `--record OUTPUT.mp4` to capture a shareable H.264/AAC session:
 python -m galemu --rom-directory rom/galaxian --display --scale 3 --record demo.mp4
 ```
 
+From Windows Explorer, double-click `run-galemu.bat` to launch the emulator, or
+double-click `record-demo.bat` to launch it and save the recording as `demo.mp4` beside
+the batch file. The launchers use a project `.venv` when present, then the known local
+validation environment, and finally `python` from `PATH`.
+
 Recording requires `ffmpeg` on `PATH`. Close the window or press Escape to finalize the
 MP4. The recorder writes every emulated $60.606$ Hz frame and the corresponding pure
 48 kHz synthesized PCM, so temporary display-frame drops do not appear in the saved

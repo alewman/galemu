@@ -87,7 +87,9 @@ and `0x7001` latch gating.
 through vblank 90 produce byte-identical boundary snapshots, mapped-write traces, and
 terminal snapshots. The compact terminal checkpoint is instruction 646,976 / T-state
 4,554,252 / PC `0x0066` / SP `0x43fe`, after accepting three real-ROM vblank NMIs.
-Input-change observation remains the next M3 increment.
+A controlled active-high player-one fire bit at vblank 120 is observed at the ROM's
+next `IN0` read (`0x6000`) as `0x10`, then as idle `0x00` after it is released; the
+complete bounded input-read trace is deterministic across repeated runs.
 
 ### M4: Pure render and device transforms
 

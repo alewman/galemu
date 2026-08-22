@@ -1,0 +1,55 @@
+"""Deterministic headless-board tests for Galaxian's documented address map."""
+
+from galemu.board import GalaxianBoard
+
+
+def make_board() -> GalaxianBoard:
+    return GalaxianBoard(bytes(range(256)) * 40)
+
+
+def test_rom_is_read_only_and_unpopulated_program_space_returns_open_bus() -> None:
+    board = make_board()
+
+    assert board.read_byte(0x0001) == 0x01
+    board.write_byte(0x0001, 0xA5)
+
+    assert board.read_byte(0x0001) == 0x01
+    assert board.read_byte(0x2800) == 0xFF
+
+
+def test_ram_mirrors_share_the_documented_backing_arrays() -> None:
+    board = make_board()
+
+    board.write_byte(0x4401, 0x11)
+    board.write_byte(0x5402, 0x22)
+    board.write_byte(0x5943, 0x33)
+
+    assert board.read_byte(0x4001) == 0x11
+    assert board.read_byte(0x5002) == 0x22
+    assert board.read_byte(0x5843) == 0x33
+    assert [event.kind for event in board.events] == ["work_ram", "video_ram", "sprite_ram"]
+
+
+def test_input_reads_and_device_mirrors_are_deterministic() -> None:
+    board = make_board()
+    board.inputs.in0 = 0xFE
+    board.inputs.in1 = 0xFD
+    board.inputs.in2 = 0xFB
+
+    assert (board.read_byte(0x6000), board.read_byte(0x6FFF), board.read_byte(0x77FF)) == (
+        0xFE,
+        0xFD,
+        0xFB,
+    )
+
+    board.write_byte(0x7701, 1)
+    board.write_byte(0x7004, 1)
+    board.write_byte(0x7800, 0x42)
+
+    assert board.irq_enabled is True
+    assert board.starfield_enabled is True
+    assert [(event.kind, event.value) for event in board.events] == [
+        ("irq_enable", 1),
+        ("star_enable", 1),
+        ("sound_pitch", 0x42),
+    ]

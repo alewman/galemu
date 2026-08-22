@@ -1,6 +1,6 @@
-"""Minimal bytearray-backed host for the public :mod:`z80` API."""
+"""Minimal bytearray-backed host for the released :mod:`z80_python` API."""
 
-from z80 import Z80CPU
+from z80_python import Z80CPU
 
 
 class MinimalZ80Host(Z80CPU):

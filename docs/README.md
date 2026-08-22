@@ -6,6 +6,9 @@ source-backed hardware facts to build from, instead of guessing from general tra
 knowledge. An LLM coder cannot reliably invent a correct Z80 memory map, palette decode,
 or starfield algorithm from scratch; those facts are captured here.
 
+Galemu consumes the released `z80-python` package; CPU semantics and lifecycle
+development belong in that upstream package rather than in this board repository.
+
 ## ROM identification (confirmed)
 
 The dump in `rom/galaxian/` is a **byte-for-byte, CRC32-verified match** for MAME's
@@ -29,12 +32,7 @@ for the full file-by-file verification.
 | [sound-hardware.md](sound-hardware.md) | The discrete (non-chip) sound circuit, its register map, and a practical pygame equivalent |
 | [gameplay-reference.md](gameplay-reference.md) | Enemy formation, scoring, controls, attract-mode text |
 | [build-approach.md](build-approach.md) | **Read this before writing any code.** True Z80 emulation vs. native recreation, staged build plan, risk notes |
-| [pure-python-z80-core-report.md](pure-python-z80-core-report.md) | Implementation narrative, hard semantic problems, and certification scope for the reusable Z80 instruction core |
-| [z80-core-validation.md](z80-core-validation.md) | Exact SingleStepTests and ZEXDOC/ZEXALL validation record, hashes, reproduction, and boundaries |
-| [z80-core-api.md](z80-core-api.md) | Public CPU/host contract, minimal executable host example, state lifecycle, and compatibility decisions |
-| [z80-core-performance.md](z80-core-performance.md) | Reproducible benchmark methodology, CPython/PyPy availability, profiles, and evidence-driven optimization record |
-| [z80-standalone-publication-plan.md](z80-standalone-publication-plan.md) | Extraction, cleanup, licensing, validation, and release plan for a standalone reference core |
-| [sol-z80-core-refactor-handoff.md](sol-z80-core-refactor-handoff.md) | Executable refactor, benchmarking, profiling, and recertification handoff for Sol |
+| [machine-layer-plan.md](machine-layer-plan.md) | Executable consumer-cutover, headless-board, observability, determinism, and work-allocation plan |
 
 ## Sourcing and confidence
 

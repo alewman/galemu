@@ -1,0 +1,152 @@
+# Machine-Layer Delivery Plan
+
+## Purpose
+
+Galemu is now a consumer of the separately released `z80-python` instruction core.
+The next goal is not a pygame display; it is a deterministic, inspectable Galaxian
+board model that executes the verified ROMs and produces stable machine evidence.
+
+The ROM dump, address map, video layout, and discrete-sound register map are already
+captured in [rom-manifest.md](rom-manifest.md), [memory-map.md](memory-map.md),
+[video-hardware.md](video-hardware.md), and [sound-hardware.md](sound-hardware.md).
+Every implementation task must cite one of those sources or record newly researched
+evidence before it changes behavior.
+
+## Delivery milestones
+
+### M0: Consumer cutover
+
+- Pin Galemu to `z80-python==0.1.1` and import `z80_python.Z80CPU` at the board
+  boundary.
+- Remove the formerly embedded CPU implementation, its vector corpus, benchmarks,
+  and CPU-only test suite in a dedicated deletion commit after clean-install
+  validation proves Galemu is not importing them.
+- Retain only a short dependency/provenance record. CPU instruction validation belongs
+  to the released package, not to each machine consumer.
+
+**Gate:** a fresh virtual environment installs Galemu and resolves `z80_python` from
+the installed dependency. A minimal host executes the documented two-instruction
+smoke program.
+
+### M1: Deterministic headless board tracer
+
+Build `GalaxianBoard`, a `Z80CPU` host with no pygame or audio dependency:
+
+- immutable, size- and CRC-checked program-ROM loading;
+- exact address decoding and mirrors from [memory-map.md](memory-map.md);
+- inactive-high (active-low) idle input ports (`0xff`) whose state is owned by a small explicit input
+  object;
+- board-owned RAM arrays for work RAM, tile RAM, and the shared attribute/sprite/bullet
+  RAM block;
+- mapped-write event capture for hardware-visible state: lamps, coin devices, sound
+  latches, star enable, screen flips, IRQ enable, and all video-area writes; and
+- cumulative instruction count and T-states from `Z80CPU.step()`.
+
+The trace format is data, not console text: immutable records with instruction number,
+T-states, PC, kind, address, value, and decoded target. Tests compare the structured
+records directly.
+The current headless exporter writes canonical JSON without timestamps or random IDs:
+`python -m galemu --rom-directory rom/galaxian --instructions 5000 --output boot-trace.json`.
+
+**Gate:** repeated runs from identical ROMs and inputs produce byte-for-byte identical
+trace serialization and selected RAM snapshots. The initial golden trace must show
+ROM initialization reaching expected board-visible writes; it must not merely assert
+that the program counter moved.
+
+**Current evidence:** the verified parent ROM reaches its real `0x7001` IRQ-enable
+write at instruction 632,753 / T-state 4,434,249, after initializing the starfield,
+flip latches, sound pitch, and RAM regions. The board records that write but does not
+invent interrupt delivery; lifecycle support remains M2 work.
+
+### M2: Interrupt lifecycle dependency
+
+Galaxian needs a maskable vblank interrupt once per frame. `z80-python` 0.1.1 does
+not yet expose external interrupt acceptance/service, EI delay, or HALT wakeup. M1
+therefore traces boot safely but does not pretend to run a full frame loop.
+
+The reusable core now provides that API in `z80-python==0.1.2`. The Galaxian board
+requests a CPU interrupt through that public API; it must never synthesize one by
+mutating `PC`, `SP`, or flags behind the core's back.
+
+**Gate:** satisfied upstream by the published lifecycle package and its focused tests.
+The board next proves that scheduled vblank requests are accepted only while the mapped
+IRQ-enable latch permits it.
+
+### M3: Headless multi-frame board evidence
+
+- schedule frame/vblank events from the documented 3.072 MHz CPU clock and 60.606 Hz
+  display cadence;
+- run multiple frames with deterministic inputs;
+- freeze compact golden traces and RAM snapshots; and
+- compare changed input bits to the expected input-port observations.
+
+**Gate:** the trace, RAM snapshots, and event counters are deterministic across runs.
+
+### M4: Pure render and device transforms
+
+Implement and unit-test these as pure functions, independent of pygame and a running
+ROM:
+
+1. palette-PROM decode;
+2. graphics bitplane decode;
+3. tilemap plus column attributes;
+4. sprite and bullet decode;
+5. starfield table/scroll transform;
+6. input-bit routing; and
+7. sound-register-to-semantic-event mapping.
+
+### M5: Interactive composition
+
+Compose M4 outputs into pygame, then verify attract screens, sprite layering,
+starfield motion, controls, and approximate sound perceptually. Capture reference
+screenshots and small trace excerpts as review artifacts, but do not mistake a
+pixel screenshot alone for the board-level correctness gate.
+
+## Visibility and determinism contract
+
+Every subsystem must expose a small testable state surface:
+
+| Subsystem | Required evidence |
+| --- | --- |
+| ROM loader | file name, length, SHA/CRC result, load offset |
+| Address decoder | table-driven unit cases covering canonical and mirrored addresses |
+| CPU execution | instruction count, accumulated T-states, sampled PC/register state |
+| Memory | selected named ranges and deterministic snapshots |
+| I/O writes | typed event records, never print-only logging |
+| Frame scheduler | explicit frame/vblank counters and requested/accepted IRQ counts |
+| Rendering transforms | exact fixture input/output tests |
+| pygame shell | manual screenshots and a short repeatable smoke run |
+
+Avoid nondeterministic timestamps, random IDs, unordered collections in serialized
+traces, and mutable objects stored in events. Test fixtures must construct the input
+state explicitly. Golden artifacts should be small, reviewable, and regenerated only
+when an intentional, explained board behavior change occurs.
+
+## Work allocation
+
+### Terra-led
+
+- consumer-cutover deletion/release boundary;
+- M1 board integration and first ROM trace investigation;
+- reusable interrupt-lifecycle API and release;
+- golden-trace selection/review;
+- pygame composition and all perceptual/playability decisions.
+
+### afk-developer
+
+Use one bounded task or batch at a time after M1 has established stable fixtures:
+
+- ROM-manifest loader/checksum tests;
+- palette, graphics, tile, sprite, bullet, and starfield pure transforms;
+- input and sound-register mapping; and
+- narrowly scoped test expansion with pytest/Ruff/diff-check gates.
+
+Do not delegate open-ended ROM bring-up, interrupt semantics, trace interpretation,
+or visual acceptance as a broad autonomous stage. Those tasks need the forced,
+short feedback loop and judgment available in an interactive session.
+
+## Standard acceptance gate
+
+For every implementation milestone: targeted tests, full `pytest`, `ruff check .`,
+format check, `git diff --check`, and a review of `git status`. For M0 also validate
+from a fresh environment; for M1-M3 also compare structured golden artifacts.

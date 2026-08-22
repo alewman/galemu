@@ -53,3 +53,35 @@ def test_input_reads_and_device_mirrors_are_deterministic() -> None:
         ("star_enable", 1),
         ("sound_pitch", 0x42),
     ]
+
+
+def test_default_inputs_match_the_documented_galaxian_board_configuration() -> None:
+    board = make_board()
+
+    assert (board.inputs.in0, board.inputs.in1, board.inputs.in2) == (0x00, 0x00, 0x04)
+
+
+def test_input_read_trace_is_deterministic_and_bounded() -> None:
+    board = GalaxianBoard(bytes(range(256)) * 40, input_trace_limit=2)
+    board.inputs.in0 = 0x12
+    board.inputs.in1 = 0x34
+    board.inputs.in2 = 0x56
+
+    assert [board.read_byte(address) for address in (0x6000, 0x6800, 0x7000)] == [
+        0x12,
+        0x34,
+        0x56,
+    ]
+    assert [(event.kind, event.address, event.value) for event in board.input_read_events] == [
+        ("input_read", 0x6000, 0x12),
+        ("input_read", 0x6800, 0x34),
+    ]
+
+
+def test_input_trace_limit_must_not_be_negative() -> None:
+    try:
+        GalaxianBoard(bytes(range(256)) * 40, input_trace_limit=-1)
+    except ValueError as error:
+        assert str(error) == "input_trace_limit must be non-negative"
+    else:
+        raise AssertionError("negative input trace limit was accepted")

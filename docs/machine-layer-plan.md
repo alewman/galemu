@@ -16,7 +16,7 @@ evidence before it changes behavior.
 
 ### M0: Consumer cutover
 
-- Pin Galemu to `z80-python==0.1.1` and import `z80_python.Z80CPU` at the board
+- Pin Galemu to `z80-python==0.1.3` and import `z80_python.Z80CPU` at the board
   boundary.
 - Remove the formerly embedded CPU implementation, its vector corpus, benchmarks,
   and CPU-only test suite in a dedicated deletion commit after clean-install
@@ -34,8 +34,9 @@ Build `GalaxianBoard`, a `Z80CPU` host with no pygame or audio dependency:
 
 - immutable, size- and CRC-checked program-ROM loading;
 - exact address decoding and mirrors from [memory-map.md](memory-map.md);
-- inactive-high (active-low) idle input ports (`0xff`) whose state is owned by a small explicit input
-  object;
+- documented active-high idle inputs: `IN0=0x00`, `IN1=0x00`, and `IN2=0x04`
+  (upright cabinet, 1C/1C coinage, 7,000-point bonus, three lives), whose state is
+  owned by a small explicit input object;
 - board-owned RAM arrays for work RAM, tile RAM, and the shared attribute/sprite/bullet
   RAM block;
 - mapped-write event capture for hardware-visible state: lamps, coin devices, sound
@@ -47,30 +48,30 @@ T-states, PC, kind, address, value, and decoded target. Tests compare the struct
 records directly.
 The current headless exporter writes canonical JSON without timestamps or random IDs:
 `python -m galemu --rom-directory rom/galaxian --instructions 5000 --output boot-trace.json`.
+An optional bounded input-read diagnostic trace records the first requested reads without
+inflating the normal mapped-write evidence stream.
 
 **Gate:** repeated runs from identical ROMs and inputs produce byte-for-byte identical
 trace serialization and selected RAM snapshots. The initial golden trace must show
 ROM initialization reaching expected board-visible writes; it must not merely assert
 that the program counter moved.
 
-**Current evidence:** the verified parent ROM reaches its real `0x7001` IRQ-enable
+**Current evidence:** the verified parent ROM reaches its real `0x7001` NMI-enable
 write at instruction 632,753 / T-state 4,434,249, after initializing the starfield,
-flip latches, sound pitch, and RAM regions. The board records that write but does not
-invent interrupt delivery; lifecycle support remains M2 work.
+flip latches, sound pitch, and RAM regions.
 
 ### M2: Interrupt lifecycle dependency
 
-Galaxian needs a maskable vblank interrupt once per frame. `z80-python` 0.1.1 does
-not yet expose external interrupt acceptance/service, EI delay, or HALT wakeup. M1
-therefore traces boot safely but does not pretend to run a full frame loop.
+The verified parent board's vblank circuit generates an NMI once per frame, rather
+than a maskable interrupt. Its `0x7001` latch enables that flip-flop. M1 therefore
+traces boot safely without pretending to run a full frame loop.
 
-The reusable core now provides that API in `z80-python==0.1.2`. The Galaxian board
-requests a CPU interrupt through that public API; it must never synthesize one by
-mutating `PC`, `SP`, or flags behind the core's back.
+The reusable core now provides both interrupt lifecycles in `z80-python==0.1.3`. The
+Galaxian board requests an NMI through that public API; it must never synthesize one
+by mutating `PC`, `SP`, or flags behind the core's back.
 
-**Gate:** satisfied upstream by the published lifecycle package and its focused tests.
-The board next proves that scheduled vblank requests are accepted only while the mapped
-IRQ-enable latch permits it.
+**Gate:** focused core and board tests prove NMI acceptance, HALT wakeup, priority,
+and `0x7001` latch gating.
 
 ### M3: Headless multi-frame board evidence
 

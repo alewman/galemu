@@ -12,7 +12,6 @@ from galemu.roms import load_program_roms
 
 CPU_T_STATES_PER_FRAME = 50_688
 VBLANK_START_T_STATES = 43_008
-VBLANK_DURATION_T_STATES = 7_680
 
 
 @dataclass(frozen=True)
@@ -75,25 +74,31 @@ class BoardSnapshot:
 
 @dataclass
 class InputPorts:
-    """CPU-visible input bytes; all switches are inactive/high by default."""
+    """CPU-visible Galaxian inputs using the documented active-high polarity."""
 
-    in0: int = 0xFF
-    in1: int = 0xFF
-    in2: int = 0xFF
+    # MAME's verified `galaxian` input definition: idle controls, upright
+    # cabinet, 1C/1C coinage, 7,000-point bonus, and three lives.
+    in0: int = 0x00
+    in1: int = 0x00
+    in2: int = 0x04
 
 
 class GalaxianBoard(Z80CPU):
-    """The M1 board host: ROM, RAM, input reads, mapped writes, and tracing only.
+    """Deterministic Galaxian host: ROM, RAM, I/O, and optional vblank scheduling."""
 
-    This class intentionally does not schedule a vblank interrupt. The currently
-    pinned CPU package does not yet expose external interrupt lifecycle behavior.
-    """
-
-    def __init__(self, program_rom: bytes, *, enable_vblank: bool = False) -> None:
+    def __init__(
+        self,
+        program_rom: bytes,
+        *,
+        enable_vblank: bool = False,
+        input_trace_limit: int = 0,
+    ) -> None:
         if len(program_rom) != 0x2800:
             raise ValueError(
                 f"expected a 0x2800-byte program ROM image, got 0x{len(program_rom):x}"
             )
+        if input_trace_limit < 0:
+            raise ValueError("input_trace_limit must be non-negative")
 
         super().__init__()
         self.program_rom = bytes(program_rom)
@@ -102,6 +107,8 @@ class GalaxianBoard(Z80CPU):
         self.object_ram = bytearray(0x100)
         self.inputs = InputPorts()
         self.events: list[BoardEvent] = []
+        self.input_read_events: list[BoardEvent] = []
+        self.input_trace_limit = input_trace_limit
         self.instruction_count = 0
         self.t_states = 0
         self.irq_enabled = False
@@ -112,25 +119,32 @@ class GalaxianBoard(Z80CPU):
         self.vblank_count = 0
         self.interrupt_accept_count = 0
         self._next_vblank_t_states = VBLANK_START_T_STATES
-        self._vblank_request_expires_at: int | None = None
 
     @classmethod
     def from_rom_directory(
-        cls, rom_directory: Path, *, enable_vblank: bool = False
+        cls,
+        rom_directory: Path,
+        *,
+        enable_vblank: bool = False,
+        input_trace_limit: int = 0,
     ) -> GalaxianBoard:
         """Build a board only after every program ROM passes manifest validation."""
 
-        return cls(load_program_roms(rom_directory), enable_vblank=enable_vblank)
+        return cls(
+            load_program_roms(rom_directory),
+            enable_vblank=enable_vblank,
+            input_trace_limit=input_trace_limit,
+        )
 
     def step(self) -> int:
         """Execute one instruction and advance the board's deterministic counters."""
 
-        interrupt_was_pending = self.maskable_interrupt_pending
+        nmi_was_pending = self.non_maskable_interrupt_pending
         elapsed_t_states = super().step()
-        interrupt_accepted = interrupt_was_pending and not self.maskable_interrupt_pending
-        if interrupt_accepted:
+        nmi_accepted = nmi_was_pending and not self.non_maskable_interrupt_pending
+        if nmi_accepted:
             self.interrupt_accept_count += 1
-            self._record_boundary("irq_accept", self.pc, elapsed_t_states)
+            self._record_boundary("nmi_accept", self.pc, elapsed_t_states)
         else:
             self.instruction_count += 1
         self.t_states += elapsed_t_states
@@ -151,11 +165,11 @@ class GalaxianBoard(Z80CPU):
         if 0x5800 <= addr < 0x6000:
             return self.object_ram[addr & 0x00FF]
         if 0x6000 <= addr < 0x6800:
-            return self.inputs.in0 & 0xFF
+            return self._read_input(addr, self.inputs.in0)
         if 0x6800 <= addr < 0x7000:
-            return self.inputs.in1 & 0xFF
+            return self._read_input(addr, self.inputs.in1)
         if 0x7000 <= addr < 0x7800:
-            return self.inputs.in2 & 0xFF
+            return self._read_input(addr, self.inputs.in2)
         return 0xFF
 
     def write_byte(self, addr: int, value: int) -> None:
@@ -244,24 +258,29 @@ class GalaxianBoard(Z80CPU):
             )
         )
 
-    def _advance_vblank_scheduler(self) -> None:
-        if (
-            self._vblank_request_expires_at is not None
-            and self.t_states >= self._vblank_request_expires_at
-            and self.maskable_interrupt_pending
-        ):
-            self.clear_maskable_interrupt()
-            self._record_boundary("vblank_expire", 0x7001, 0)
-            self._vblank_request_expires_at = None
+    def _read_input(self, address: int, value: int) -> int:
+        """Return an input byte and retain only the requested diagnostic sample."""
 
+        value &= 0xFF
+        if len(self.input_read_events) < self.input_trace_limit:
+            self.input_read_events.append(
+                BoardEvent(
+                    instruction=self.instruction_count + 1,
+                    t_states_before=self.t_states,
+                    pc=self.pc,
+                    kind="input_read",
+                    address=address,
+                    value=value,
+                )
+            )
+        return value
+
+    def _advance_vblank_scheduler(self) -> None:
         while self.t_states >= self._next_vblank_t_states:
             self.vblank_count += 1
-            if self.irq_enabled and not self.maskable_interrupt_pending:
-                self.request_maskable_interrupt()
-                self._record_boundary("vblank_request", 0x7001, 1)
-                self._vblank_request_expires_at = (
-                    self._next_vblank_t_states + VBLANK_DURATION_T_STATES
-                )
+            if self.irq_enabled and not self.non_maskable_interrupt_pending:
+                self.request_non_maskable_interrupt()
+                self._record_boundary("vblank_nmi_request", 0x7001, 1)
             self._next_vblank_t_states += CPU_T_STATES_PER_FRAME
 
 

@@ -17,3 +17,6 @@ htmlcov/
 
 # Third-party test vectors (cloned, not committed)
 tests/z80_test_vectors/
+
+# Arcade ROM dumps are required locally for ROM-marked tests but are never committed.
+rom/

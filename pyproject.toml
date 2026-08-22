@@ -58,6 +58,6 @@ pythonpath = ["src"]
 markers = [
     "unit: fast unit tests for a single component (default)",
     "integration: tests that exercise multiple components together",
-    "rom: tests that require the real Galaxian ROM dump under rom/",
+    "rom: tests that require a locally supplied Galaxian ROM dump under rom/ (skip if absent)",
     "slow: long-running tests (e.g. full Z80 instruction-set validation)",
 ]

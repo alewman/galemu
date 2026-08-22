@@ -11,7 +11,8 @@ development belong in that upstream package rather than in this board repository
 
 ## ROM identification (confirmed)
 
-The dump in `rom/galaxian/` is a **byte-for-byte, CRC32-verified match** for MAME's
+The locally supplied reference dump in `rom/galaxian/` is a **byte-for-byte,
+CRC32-verified match** for MAME's
 `galaxian` parent set:
 
 > `GAME( 1979, galaxian, 0, galaxian, galaxian, galaxian_state, init_galaxian, ROT90,
@@ -21,6 +22,10 @@ This is the original 1979 Namco board — not Midway's later license variant (wh
 a different, larger ROM split), not a bootleg, not Moon Cresta/Scramble-derived hardware.
 Every fact in these docs is specific to *this* board. See [rom-manifest.md](rom-manifest.md)
 for the full file-by-file verification.
+
+ROM binaries are deliberately excluded from this repository. Supply a legally obtained,
+verified parent set locally at `rom/galaxian/` to run the command-line host or the
+`rom`-marked evidence tests; those tests skip automatically when the dump is absent.
 
 ## Documents in this directory
 

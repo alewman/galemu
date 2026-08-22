@@ -6,6 +6,7 @@ import argparse
 from pathlib import Path
 
 from galemu.board import GalaxianBoard
+from galemu.roms import RomValidationError
 from galemu.trace import serialize_run
 
 
@@ -21,7 +22,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.instructions < 0:
         parser.error("--instructions must be non-negative")
 
-    board = GalaxianBoard.from_rom_directory(args.rom_directory)
+    try:
+        board = GalaxianBoard.from_rom_directory(args.rom_directory)
+    except RomValidationError as error:
+        parser.error(f"invalid ROM directory: {error}")
     for _ in range(args.instructions):
         board.step()
 

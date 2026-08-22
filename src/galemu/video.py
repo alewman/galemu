@@ -19,6 +19,7 @@ TILEMAP_RAM_SIZE = 0x400
 ATTRIBUTE_RAM_SIZE = 0x40
 TILE_WIDTH = 8
 TILE_HEIGHT = 8
+VISIBLE_Y_START = 16
 SPRITE_RAM_SIZE = 0x20
 BULLET_RAM_SIZE = 0x20
 SPRITE_SLOT_COUNT = SPRITE_RAM_SIZE // 4
@@ -138,13 +139,17 @@ def compose_tilemap(
     """
 
     _validate_tilemap_inputs(tile_ram, attribute_ram, tiles)
-    return tuple(
-        tuple(
-            _tilemap_palette_index(tile_ram, attribute_ram, tiles, x, y)
-            for x in range(TILEMAP_COLUMNS * TILE_WIDTH)
-        )
-        for y in range(TILEMAP_VISIBLE_ROWS * TILE_HEIGHT)
-    )
+    rows: list[tuple[int, ...]] = []
+    first_visible_tile_row = VISIBLE_Y_START // TILE_HEIGHT
+    for tile_row in range(first_visible_tile_row, first_visible_tile_row + TILEMAP_VISIBLE_ROWS):
+        for pixel_y in range(TILE_HEIGHT):
+            row: list[int] = []
+            for column in range(TILEMAP_COLUMNS):
+                tile = tiles[tile_ram[tile_row * TILEMAP_COLUMNS + column]][pixel_y]
+                color_base = (attribute_ram[column * 2 + 1] & 0x07) * 4
+                row.extend(color_base + pixel for pixel in tile)
+            rows.append(tuple(row))
+    return tuple(rows)
 
 
 def decode_sprite_descriptors(
@@ -290,20 +295,6 @@ def _decode_image(gfx_rom: bytes, offset: int, width: int, height: int) -> Pixel
         tuple(_decode_pixel(gfx_rom, offset, x, y, width) for x in range(width))
         for y in range(height)
     )
-
-
-def _tilemap_palette_index(
-    tile_ram: bytes,
-    attribute_ram: bytes,
-    tiles: tuple[PixelRows, ...],
-    x: int,
-    y: int,
-) -> int:
-    column, pixel_x = divmod(x, TILE_WIDTH)
-    row, pixel_y = divmod(y, TILE_HEIGHT)
-    tile_code = tile_ram[row * TILEMAP_COLUMNS + column]
-    color_group = attribute_ram[column * 2 + 1] & 0x07
-    return color_group * 4 + tiles[tile_code][pixel_y][pixel_x]
 
 
 def _decode_pixel(gfx_rom: bytes, offset: int, x: int, y: int, width: int) -> int:

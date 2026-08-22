@@ -46,6 +46,7 @@ def compose_frame(
     bullets: tuple[BulletDescriptor, ...] = (),
     flip_x: bool = False,
     flip_y: bool = False,
+    validate: bool = True,
 ) -> RGBRows:
     """Compose a native RGB frame in Galaxian's verified display-layer order.
 
@@ -55,7 +56,8 @@ def compose_frame(
     outside this frame-level approximation.
     """
 
-    _validate_tilemap(tilemap, palette)
+    if validate:
+        _validate_tilemap(tilemap, palette)
     if stars and len(star_palette) != 64:
         raise ValueError("stars require a 64-entry star palette")
 
@@ -104,18 +106,27 @@ def _draw_sprite(
 ) -> None:
     for pixel_y, row in enumerate(sprite.pixels):
         for pixel_x, _pixel in enumerate(row):
+            source_screen_x = sprite.x + pixel_x
+            if not _sprite_pixel_is_visible(source_screen_x, screen_flip_x):
+                continue
             source_x = len(row) - 1 - pixel_x if sprite.flip_x else pixel_x
             source_y = len(sprite.pixels) - 1 - pixel_y if sprite.flip_y else pixel_y
             source_pixel = sprite.pixels[source_y][source_x]
             if source_pixel:
                 _put_pixel(
                     frame,
-                    sprite.x + pixel_x,
+                    source_screen_x,
                     sprite.y + pixel_y,
                     palette[sprite.color_group * 4 + source_pixel],
                     screen_flip_x,
                     screen_flip_y,
                 )
+
+
+def _sprite_pixel_is_visible(x: int, screen_flip_x: bool) -> bool:
+    """Apply Galaxian's 17-pixel sprite line-buffer exclusion at one edge."""
+
+    return x <= 238 if screen_flip_x else x >= 17
 
 
 def _put_pixel(

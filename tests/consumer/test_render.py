@@ -27,9 +27,9 @@ def test_compose_frame_uses_transparent_tiles_and_verified_layer_priority() -> N
     palette = tuple((index, 0, 0) for index in range(32))
     star_palette = build_star_palette()
     tilemap = make_indices()
-    sprite = SpriteDescriptor(7, 0, 2, 2, 1, False, False, _pixels_at(0, 0, 2))
+    sprite = SpriteDescriptor(7, 0, 20, 2, 1, False, False, _pixels_at(0, 0, 2))
     priority_sprite = replace(sprite, slot=0, pixels=_pixels_at(0, 0, 3))
-    bullet = BulletDescriptor(0, "shell", 20, 2, (4, 5, 6))
+    bullet = BulletDescriptor(0, "shell", 30, 2, (4, 5, 6))
 
     frame = compose_frame(
         tilemap,
@@ -41,18 +41,36 @@ def test_compose_frame_uses_transparent_tiles_and_verified_layer_priority() -> N
     )
 
     assert frame[1][1] == star_palette[0x3F]
-    assert frame[2][2] == palette[7]
-    assert frame[2][20:24] == ((4, 5, 6),) * 4
-    assert frame[2][24] == BLACK
+    assert frame[2][20] == palette[7]
+    assert frame[2][30:34] == ((4, 5, 6),) * 4
+    assert frame[2][34] == BLACK
 
 
 def test_compose_frame_applies_local_and_board_flips() -> None:
     palette = tuple((index, 0, 0) for index in range(32))
-    sprite = SpriteDescriptor(0, 0, 3, 4, 2, True, True, _pixels_at(15, 15, 1))
+    sprite = SpriteDescriptor(0, 0, 20, 4, 2, True, True, _pixels_at(15, 15, 1))
 
     frame = compose_frame(make_indices(), palette, sprites=(sprite,), flip_x=True, flip_y=True)
 
-    assert frame[NATIVE_HEIGHT - 1 - 4][NATIVE_WIDTH - 1 - 3] == palette[9]
+    assert frame[NATIVE_HEIGHT - 1 - 4][NATIVE_WIDTH - 1 - 20] == palette[9]
+
+
+def test_compose_frame_hard_clips_sprite_pixels_at_the_native_left_edge() -> None:
+    palette = tuple((index, 0, 0) for index in range(32))
+    sprite = SpriteDescriptor(0, 0, 16, 3, 1, False, False, _pixels_at(0, 0, 1))
+
+    frame = compose_frame(make_indices(), palette, sprites=(sprite,))
+
+    assert frame[3][16] == BLACK
+
+
+def test_compose_frame_hard_clips_sprite_pixels_at_the_flipped_right_edge() -> None:
+    palette = tuple((index, 0, 0) for index in range(32))
+    sprite = SpriteDescriptor(0, 0, 239, 3, 1, False, False, _pixels_at(0, 0, 1))
+
+    frame = compose_frame(make_indices(), palette, sprites=(sprite,), flip_x=True)
+
+    assert frame[3][NATIVE_WIDTH - 1 - 239] == BLACK
 
 
 def test_compose_frame_requires_a_star_palette_when_stars_are_present() -> None:

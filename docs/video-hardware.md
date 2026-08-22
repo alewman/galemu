@@ -17,7 +17,10 @@
 ## Tilemap (video RAM, `0x5000`-`0x53ff`)
 
 A flat 32×32 grid of 8×8-pixel tiles (1024 bytes, one tile index per byte); only
-32 columns × 28 rows are within the visible 256×224 area.
+32 columns × 28 rows are within the visible 256×224 area. The visible raster is source
+rows **16–239 inclusive**, corresponding to tile rows **2–29**. It is not source rows
+0–223: composition must crop the top two and bottom two tile rows before passing the
+native frame to the portrait rotation.
 
 ```
 tile_index_in_ram = row * 32 + col
@@ -48,9 +51,11 @@ byte 2: bits 0-2 = color group (0-7, same shared 32-entry palette as tiles)
 byte 3: X position (add 1 pixel — a documented hardware offset)
 ```
 
-Real hardware could only fully render about 7.5 of its 8 sprite slots per scanline due
-to a horizontal-blanking time budget; a software recreation has no such constraint and
-can simply render all 8 every line.
+The sprite line buffer also creates a hardware edge clip: normal sprites do not emit
+source pixels before X=17, while horizontally flipped sprites do not emit source pixels
+after X=238. This is separate from ordinary 256-pixel framebuffer clipping and must be
+applied before a cabinet/display rotation; it prevents a ship from appearing in the
+otherwise illegal left strip.
 
 ## Palette decode (32-byte PROM, `6l.bpr`)
 
@@ -144,8 +149,9 @@ missile color is `(239, 239, 0)`. Board flip handling and conversion to the fina
 The pure native-raster compositor draws black/enabled stars, transparent tiles, sprites,
 then bullets. Tile pen zero is transparent; sprites render from slot 7 down to slot 0 so
 lower-numbered slots retain line-buffer priority. It applies per-sprite flips followed by
-board X/Y flips and clips to the 256×224 visible frame. Sprite hard clipping and the
-per-scanline shell/missile arbitration remain explicit deferred approximations.
+board X/Y flips, the 17-pixel sprite line-buffer edge clip, and clipping to the 256×224
+visible frame. Per-scanline shell/missile arbitration remains an explicit deferred
+approximation.
 
 A real hardware limitation worth reproducing for authenticity (and because it's the
 actual reason the player can only have one shot in flight): there is only one Y-match

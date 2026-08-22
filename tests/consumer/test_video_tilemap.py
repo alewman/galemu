@@ -16,8 +16,8 @@ def test_tilemap_uses_tile_codes_and_per_column_color_groups() -> None:
     tiles[7] = _tile_with_pixel(7, 7, 3)
     tile_ram = bytearray(TILEMAP_RAM_SIZE)
     attributes = bytearray(ATTRIBUTE_RAM_SIZE)
-    tile_ram[0] = 3
-    tile_ram[27 * 32 + 31] = 7
+    tile_ram[2 * 32] = 3
+    tile_ram[29 * 32 + 31] = 7
     attributes[1] = 0xFD
     attributes[31 * 2 + 1] = 0x07
 
@@ -35,7 +35,7 @@ def test_tilemap_defers_plain_galaxian_horizontal_scroll() -> None:
     tiles[1] = _tile_with_pixel(0, 0, 2)
     tile_ram = bytearray(TILEMAP_RAM_SIZE)
     attributes = bytearray(ATTRIBUTE_RAM_SIZE)
-    tile_ram[0] = 1
+    tile_ram[2 * 32] = 1
     attributes[0] = 0x80
     attributes[1] = 0x06
 

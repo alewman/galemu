@@ -85,9 +85,9 @@ def test_verified_rom_coin_and_start_reach_a_deterministic_gameplay_frame() -> N
         45_611_523,
     )
     assert board.inputs.as_tuple() == (0x00, 0x00, 0x04)
-    assert sum(pixel != (0, 0, 0) for row in frame for pixel in row) == 3_063
+    assert sum(pixel != (0, 0, 0) for row in frame for pixel in row) == 3_054
     assert sha256(_frame_to_bytes(frame)).hexdigest() == (
-        "37ff69c47c7a6b99468da94ca95186cd5ce654910311f29585b586c5b7d57a23"
+        "2d9d4d879d41feedc08da346a265b879589d09c03da579a6c54a99ec5fbe6ad9"
     )
 
 

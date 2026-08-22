@@ -50,6 +50,8 @@ class BoardSnapshot:
     starfield_enabled: bool
     flip_x: bool
     flip_y: bool
+    vblank_count: int
+    interrupt_accept_count: int
     work_ram: bytes
     video_ram: bytes
     object_ram: bytes
@@ -66,6 +68,8 @@ class BoardSnapshot:
             "starfield_enabled": self.starfield_enabled,
             "flip_x": self.flip_x,
             "flip_y": self.flip_y,
+            "vblank_count": self.vblank_count,
+            "interrupt_accept_count": self.interrupt_accept_count,
             "work_ram": self.work_ram.hex(),
             "video_ram": self.video_ram.hex(),
             "object_ram": self.object_ram.hex(),
@@ -208,6 +212,8 @@ class GalaxianBoard(Z80CPU):
             starfield_enabled=self.starfield_enabled,
             flip_x=self.flip_x,
             flip_y=self.flip_y,
+            vblank_count=self.vblank_count,
+            interrupt_accept_count=self.interrupt_accept_count,
             work_ram=bytes(self.work_ram),
             video_ram=bytes(self.video_ram),
             object_ram=bytes(self.object_ram),

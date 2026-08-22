@@ -83,6 +83,12 @@ and `0x7001` latch gating.
 
 **Gate:** the trace, RAM snapshots, and event counters are deterministic across runs.
 
+**Current evidence:** snapshots now expose vblank and accepted-NMI counters. Two runs
+through vblank 90 produce byte-identical boundary snapshots, mapped-write traces, and
+terminal snapshots. The compact terminal checkpoint is instruction 646,976 / T-state
+4,554,252 / PC `0x0066` / SP `0x43fe`, after accepting three real-ROM vblank NMIs.
+Input-change observation remains the next M3 increment.
+
 ### M4: Pure render and device transforms
 
 Implement and unit-test these as pure functions, independent of pygame and a running

@@ -31,6 +31,7 @@ STARFIELD_GENERATOR_WIDTH = 512
 STARFIELD_GENERATOR_HEIGHT = 256
 STARFIELD_GENERATOR_STEPS = STARFIELD_GENERATOR_WIDTH * STARFIELD_GENERATOR_HEIGHT
 STARFIELD_STAR_COUNT = 252
+STAR_RGB_MAXIMUM = 224
 
 
 @dataclass(frozen=True)
@@ -86,6 +87,28 @@ def decode_palette_prom(prom: bytes) -> tuple[RGB, ...]:
     if len(prom) != PALETTE_PROM_SIZE:
         raise ValueError(f"expected a {PALETTE_PROM_SIZE}-byte palette PROM, got {len(prom)} bytes")
     return tuple(decode_palette_entry(value) for value in prom)
+
+
+def build_star_palette() -> tuple[RGB, ...]:
+    """Build Galaxian's 64-color star-generator palette from its resistor network."""
+
+    minimum = STAR_RGB_MAXIMUM * 130 // 150
+    middle = STAR_RGB_MAXIMUM * 130 // 100
+    maximum = STAR_RGB_MAXIMUM * 130 // 60
+    levels = (
+        0,
+        minimum,
+        minimum + (255 - minimum) * (middle - minimum) // (maximum - minimum),
+        255,
+    )
+    return tuple(
+        (
+            levels[((color >> 4) & 1) << 1 | ((color >> 5) & 1)],
+            levels[((color >> 2) & 1) << 1 | ((color >> 3) & 1)],
+            levels[(color & 1) << 1 | ((color >> 1) & 1)],
+        )
+        for color in range(64)
+    )
 
 
 def decode_tiles(gfx_rom: bytes) -> tuple[PixelRows, ...]:

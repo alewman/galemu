@@ -8,12 +8,16 @@ from galemu.video import (
     TILE_WIDTH,
     TILEMAP_COLUMNS,
     TILEMAP_VISIBLE_ROWS,
+    BulletDescriptor,
     PixelRows,
+    SpriteDescriptor,
+    StarDescriptor,
 )
 
 NATIVE_WIDTH = TILEMAP_COLUMNS * TILE_WIDTH
 NATIVE_HEIGHT = TILEMAP_VISIBLE_ROWS * TILE_HEIGHT
 type RGBRows = tuple[tuple[RGB, ...], ...]
+BLACK: RGB = (0, 0, 0)
 
 
 def colorize_tilemap(palette_indices: PixelRows, palette: tuple[RGB, ...]) -> RGBRows:
@@ -30,3 +34,99 @@ def colorize_tilemap(palette_indices: PixelRows, palette: tuple[RGB, ...]) -> RG
     ):
         raise ValueError("palette indices must be a 256x224 frame within the supplied palette")
     return tuple(tuple(palette[index] for index in row) for row in palette_indices)
+
+
+def compose_frame(
+    tilemap: PixelRows,
+    palette: tuple[RGB, ...],
+    *,
+    stars: tuple[StarDescriptor, ...] = (),
+    star_palette: tuple[RGB, ...] = (),
+    sprites: tuple[SpriteDescriptor, ...] = (),
+    bullets: tuple[BulletDescriptor, ...] = (),
+    flip_x: bool = False,
+    flip_y: bool = False,
+) -> RGBRows:
+    """Compose a native RGB frame in Galaxian's verified display-layer order.
+
+    Tile palette pens whose low two bits are zero are transparent, preserving stars
+    or black beneath them. Sprite slot zero has priority, so slots are rendered in
+    descending order. The remaining per-scanline hardware limits are deliberately
+    outside this frame-level approximation.
+    """
+
+    _validate_tilemap(tilemap, palette)
+    if stars and len(star_palette) != 64:
+        raise ValueError("stars require a 64-entry star palette")
+
+    frame = [[BLACK] * NATIVE_WIDTH for _ in range(NATIVE_HEIGHT)]
+    for star in stars:
+        if not 0 <= star.color < len(star_palette):
+            raise ValueError("star colors must be valid star-palette indices")
+        _put_pixel(frame, star.x, star.y, star_palette[star.color], flip_x, flip_y)
+    for y, row in enumerate(tilemap):
+        for x, index in enumerate(row):
+            if index & 0x03:
+                _put_pixel(frame, x, y, palette[index], flip_x, flip_y)
+    for sprite in sorted(sprites, key=lambda item: item.slot, reverse=True):
+        _draw_sprite(frame, sprite, palette, flip_x, flip_y)
+    for bullet in bullets:
+        for pixel_y, row in enumerate(bullet.pixels):
+            for pixel_x, pixel in enumerate(row):
+                if pixel:
+                    _put_pixel(
+                        frame,
+                        bullet.x + pixel_x,
+                        bullet.y + pixel_y,
+                        bullet.color,
+                        flip_x,
+                        flip_y,
+                    )
+    return tuple(tuple(row) for row in frame)
+
+
+def _validate_tilemap(tilemap: PixelRows, palette: tuple[RGB, ...]) -> None:
+    if len(palette) != 32:
+        raise ValueError(f"expected a 32-entry palette, got {len(palette)} entries")
+    if len(tilemap) != NATIVE_HEIGHT or any(
+        len(row) != NATIVE_WIDTH or any(not 0 <= index < len(palette) for index in row)
+        for row in tilemap
+    ):
+        raise ValueError("tilemap must be a 256x224 frame within the supplied palette")
+
+
+def _draw_sprite(
+    frame: list[list[RGB]],
+    sprite: SpriteDescriptor,
+    palette: tuple[RGB, ...],
+    screen_flip_x: bool,
+    screen_flip_y: bool,
+) -> None:
+    for pixel_y, row in enumerate(sprite.pixels):
+        for pixel_x, _pixel in enumerate(row):
+            source_x = len(row) - 1 - pixel_x if sprite.flip_x else pixel_x
+            source_y = len(sprite.pixels) - 1 - pixel_y if sprite.flip_y else pixel_y
+            source_pixel = sprite.pixels[source_y][source_x]
+            if source_pixel:
+                _put_pixel(
+                    frame,
+                    sprite.x + pixel_x,
+                    sprite.y + pixel_y,
+                    palette[sprite.color_group * 4 + source_pixel],
+                    screen_flip_x,
+                    screen_flip_y,
+                )
+
+
+def _put_pixel(
+    frame: list[list[RGB]],
+    x: int,
+    y: int,
+    color: RGB,
+    flip_x: bool,
+    flip_y: bool,
+) -> None:
+    if 0 <= x < NATIVE_WIDTH and 0 <= y < NATIVE_HEIGHT:
+        target_x = NATIVE_WIDTH - 1 - x if flip_x else x
+        target_y = NATIVE_HEIGHT - 1 - y if flip_y else y
+        frame[target_y][target_x] = color

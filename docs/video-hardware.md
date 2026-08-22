@@ -106,6 +106,10 @@ This produces 252 nonzero-color source stars. At scroll position `p`, each sourc
 from its own 64-entry palette, not the 32-entry tile/sprite PROM. The `0x7004`
 register gates the whole pass; board flips and viewport cropping belong to composition.
 
+The star RGB palette is also deterministic: the two resistor bits for each channel
+produce MAME's derived channel levels `(0, 194, 214, 255)`. Red reads source bits 5/4,
+green 3/2, and blue 1/0, with each pair ordered as 150-ohm then 100-ohm contributions.
+
 A simplified but visually faithful recreation can precompute the same table, store a
 scroll offset, and increment it once per frame — this captures the actual "look" of
 the effect without needing to be a cycle-exact replica of the scanline-level gate.
@@ -134,6 +138,14 @@ The physical portrait monitor rotates that logical horizontal segment, producing
 vertical streak seen by the player. The shell color is `(239, 239, 239)` and the
 missile color is `(239, 239, 0)`. Board flip handling and conversion to the final
 224-pixel visible viewport remain composition concerns, rather than descriptor decode.
+
+## Frame composition boundary
+
+The pure native-raster compositor draws black/enabled stars, transparent tiles, sprites,
+then bullets. Tile pen zero is transparent; sprites render from slot 7 down to slot 0 so
+lower-numbered slots retain line-buffer priority. It applies per-sprite flips followed by
+board X/Y flips and clips to the 256×224 visible frame. Sprite hard clipping and the
+per-scanline shell/missile arbitration remain explicit deferred approximations.
 
 A real hardware limitation worth reproducing for authenticity (and because it's the
 actual reason the player can only have one shot in flight): there is only one Y-match

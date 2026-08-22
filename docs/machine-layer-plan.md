@@ -139,9 +139,10 @@ The pure compositor now covers MAME-derived star RGB levels, transparent tile pe
 sprite slot priority, bullets, and board flips. The optional `pygame-ce` display extra
 loads only after those transforms, advances the real board one vblank at a time, and
 routes keyboard transitions through `set_input()`: arrows (move), Space (fire), 1/2
-(start), and 5 (coin). It was smoke-tested headlessly against the verified local ROM
-through 90 vblanks (646,976 instructions), producing a non-black native frame; the
-local screenshot stays outside the repository with the ROM assets.
+(start), and 5 (coin). The adapter rotates the logical 256×224 raster clockwise
+into its 224×256 cabinet portrait orientation. It was smoke-tested headlessly against
+the verified local ROM through 90 vblanks (646,976 instructions), producing a non-black
+native frame; the local screenshot stays outside the repository with the ROM assets.
 
 ## Visibility and determinism contract
 

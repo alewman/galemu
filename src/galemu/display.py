@@ -89,7 +89,7 @@ def run_window(board: GalaxianBoard, composer: FrameComposer, *, scale: int = 3)
     try:
         from galemu.render import NATIVE_HEIGHT, NATIVE_WIDTH
 
-        screen = pygame.display.set_mode((NATIVE_WIDTH * scale, NATIVE_HEIGHT * scale))
+        screen = pygame.display.set_mode((NATIVE_HEIGHT * scale, NATIVE_WIDTH * scale))
         pygame.display.set_caption("Galemu — Galaxian")
         clock = pygame.time.Clock()
         running = True
@@ -107,7 +107,8 @@ def run_window(board: GalaxianBoard, composer: FrameComposer, *, scale: int = 3)
             surface = pygame.image.frombuffer(
                 _frame_to_bytes(composer.compose(board)), (NATIVE_WIDTH, NATIVE_HEIGHT), "RGB"
             )
-            screen.blit(pygame.transform.scale_by(surface, scale), (0, 0))
+            portrait = pygame.transform.rotate(surface, -90)
+            screen.blit(pygame.transform.scale_by(portrait, scale), (0, 0))
             pygame.display.flip()
             clock.tick(FRAME_RATE)
     finally:

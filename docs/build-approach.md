@@ -26,7 +26,7 @@ is right.
 
 The verified instruction core has now been extracted and publicly released as the
 MIT-licensed [`z80-python`](https://pypi.org/project/z80-python/) package. Galemu pins
-`z80-python==0.1.1` and subclasses its public `z80_python.Z80CPU` host boundary. The
+`z80-python==0.1.3` and subclasses its public `z80_python.Z80CPU` host boundary. The
 board owns memory, devices, I/O, input state, timing, and reset policy; `step()`
 executes exactly one instruction and returns its documented T-state count.
 
@@ -35,12 +35,11 @@ transitions and ZEXDOC/ZEXALL under CPython and PyPy. Its validation evidence an
 scope are published with the package. Galemu deliberately does not retain a fork,
 vector corpus, or duplicate CPU test suite after consumer cutover.
 
-The boundary matters: version 0.1.1 is an instruction core, not a complete Z80
-machine. It does not yet expose external interrupt acceptance/service, EI-delay
-behavior, HALT wakeup, cycle-by-cycle bus signaling, or device scheduling. The first
-Galemu board milestone may trace initialization, but a real vblank interrupt must wait
-for a separately specified and released reusable CPU-lifecycle API. Do not fake an
-interrupt by directly altering the core's registers.
+The boundary matters: version 0.1.3 is an instruction core, not a complete Z80
+machine. It provides public host-owned maskable and non-maskable interrupt lifecycle
+APIs, including NMI acceptance and HALT wakeup; Galemu uses the latter for its
+MAME-verified vblank NMI. The board still owns device scheduling and must never fake
+an interrupt by directly altering CPU registers.
 
 See [machine-layer-plan.md](machine-layer-plan.md) for the observable, deterministic
 consumer milestones and the division of interactive and autonomous work.
@@ -65,7 +64,7 @@ consumer milestones and the division of interactive and autonomous work.
 4. **Input wiring.** Map real keyboard events onto the IN0/IN1/IN2 bits from
    [memory-map.md](memory-map.md) so coin-insert, start, joystick, and fire actually
    reach the running program.
-5. **Sound triggers.** Watch writes to the discrete-sound registers
+5. **Sound synthesis.** Watch writes to the discrete-sound registers
    (`0x6004`-`0x6807`, `0x7800`) and map them to the placeholder `.wav` events
    described in [sound-hardware.md](sound-hardware.md).
 6. **Polish (optional, low priority).** DIP switch configuration, cocktail/flip

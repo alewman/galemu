@@ -63,3 +63,13 @@ the original Z80 sound-trigger code (see [build-approach.md](build-approach.md) 
 that distinction). As with the pinball project, make audio initialization failures
 non-fatal (catch `pygame.error` around `pygame.mixer.init()`) so the game still runs
 without sound in a headless/no-audio-device environment.
+
+## Deterministic synthesis boundary
+
+The implementation uses a pure PCM16 approximation before touching pygame. At 48 kHz,
+the exact $2{,}000/33$ Hz board frame rate produces exactly 792 samples per frame,
+avoiding accumulated fractional-frame drift. Immutable state carries the CPU-visible
+pitch, background/tone/volume latches, oscillator position, and active fire/hit
+envelopes. A frame consumes decoded semantic writes and returns updated state plus one
+fixed-size PCM buffer. This retains deterministic, ROM-free tests while deliberately
+leaving 555 RC transfer functions and intra-frame write timing out of scope.

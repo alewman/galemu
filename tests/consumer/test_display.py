@@ -6,8 +6,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from galemu.board import GalaxianBoard
-from galemu.display import FrameComposer, _frame_to_bytes
+from galemu.board import BoardEvent, GalaxianBoard
+from galemu.devices import SoundEvent
+from galemu.display import FrameComposer, _frame_to_bytes, _sound_events
 from galemu.render import NATIVE_HEIGHT, NATIVE_WIDTH
 
 ROM_DIRECTORY = Path(__file__).parents[2] / "rom" / "galaxian"
@@ -45,6 +46,19 @@ def test_frame_to_bytes_is_native_row_major_rgb() -> None:
     assert pixels[:6] == bytes((0, 0, 0, 1, 0, 0))
     final = (NATIVE_WIDTH * NATIVE_HEIGHT - 1) * 3
     assert pixels[final:] == bytes((NATIVE_WIDTH - 1, NATIVE_HEIGHT - 1, 0))
+
+
+def test_sound_events_select_only_reconstructable_semantic_writes() -> None:
+    events = [
+        BoardEvent(1, 0, 0, "video_ram", 0x5000, 0xFF),
+        BoardEvent(2, 4, 2, "sound_fire", 0x6805, 1),
+        BoardEvent(3, 8, 4, "sound_pitch", 0x7800, 0x4A),
+    ]
+
+    assert _sound_events(events) == (
+        SoundEvent("sound_fire", 1),
+        SoundEvent("sound_pitch", 0x4A),
+    )
 
 
 @pytest.mark.rom

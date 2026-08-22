@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from galemu.devices import SoundEvent, decode_sound_write
 from galemu.render import RGBRows, compose_frame
 from galemu.roms import load_graphics_rom, load_palette_prom
+from galemu.synth import SAMPLE_RATE, SoundState, synthesize_frame
 from galemu.video import (
     PixelRows,
     StarDescriptor,
@@ -23,7 +25,7 @@ from galemu.video import (
 )
 
 if TYPE_CHECKING:
-    from galemu.board import GalaxianBoard
+    from galemu.board import BoardEvent, GalaxianBoard
 
 FRAME_RATE = 6_144_000 / (384 * 264)
 KEYBOARD_INPUTS = {
@@ -78,6 +80,37 @@ class FrameComposer:
         )
 
 
+@dataclass
+class PygameAudio:
+    """Best-effort pygame audio sink; failure never prevents video execution."""
+
+    pygame: Any
+    state: SoundState = field(default_factory=SoundState)
+    channel: Any | None = None
+
+    @classmethod
+    def create(cls, pygame: Any) -> PygameAudio:
+        """Initialize a mono PCM channel when an audio device is available."""
+
+        try:
+            pygame.mixer.init(frequency=SAMPLE_RATE, size=-16, channels=1, buffer=792)
+            return cls(pygame, channel=pygame.mixer.Channel(0))
+        except pygame.error:
+            return cls(pygame)
+
+    def play_frame(self, events: tuple[SoundEvent, ...]) -> None:
+        """Advance sound state for one board frame and queue its synthesized PCM."""
+
+        self.state, pcm = synthesize_frame(self.state, events)
+        if self.channel is None:
+            return
+        sound = self.pygame.mixer.Sound(buffer=pcm)
+        if not self.channel.get_busy():
+            self.channel.play(sound)
+        elif self.channel.get_queue() is None:
+            self.channel.queue(sound)
+
+
 def run_window(board: GalaxianBoard, composer: FrameComposer, *, scale: int = 3) -> None:
     """Run the optional pygame display until the user closes its window or presses Escape."""
 
@@ -92,6 +125,8 @@ def run_window(board: GalaxianBoard, composer: FrameComposer, *, scale: int = 3)
         screen = pygame.display.set_mode((NATIVE_HEIGHT * scale, NATIVE_WIDTH * scale))
         pygame.display.set_caption("Galemu — Galaxian")
         clock = pygame.time.Clock()
+        audio = PygameAudio.create(pygame)
+        event_index = 0
         running = True
         while running:
             for event in pygame.event.get():
@@ -104,6 +139,8 @@ def run_window(board: GalaxianBoard, composer: FrameComposer, *, scale: int = 3)
                     if control is not None:
                         board.set_input(control, event.type == pygame.KEYDOWN)
             _advance_frame(board)
+            audio.play_frame(_sound_events(board.events[event_index:]))
+            event_index = len(board.events)
             surface = pygame.image.frombuffer(
                 _frame_to_bytes(composer.compose(board)), (NATIVE_WIDTH, NATIVE_HEIGHT), "RGB"
             )
@@ -121,6 +158,16 @@ def _advance_frame(board: GalaxianBoard) -> None:
     target_vblank = board.vblank_count + 1
     while board.vblank_count < target_vblank:
         board.step()
+
+
+def _sound_events(events: list[BoardEvent]) -> tuple[SoundEvent, ...]:
+    """Reconstruct typed semantic sound writes from the board's stable event trace."""
+
+    return tuple(
+        sound_event
+        for event in events
+        if (sound_event := decode_sound_write(event.address, event.value)) is not None
+    )
 
 
 def _frame_to_bytes(frame: RGBRows) -> bytes:

@@ -147,6 +147,17 @@ The complete cabinet path also has ROM-gated evidence: a deterministic coin puls
 (vblanks 300–420), then a start pulse (480–600), reaches a gameplay frame at vblank 900.
 Its immutable RGB-byte SHA-256 is asserted rather than storing any ROM-derived image.
 
+### M6: Optional approximate sound
+
+The board already exposes typed sound-register events. The first audio slice is a pure,
+48 kHz PCM16 transform: every exact board frame maps to 792 samples, with immutable
+oscillator/latch/envelope state and no pygame dependency. It approximates continuous
+background/tone generators and rising-edge fire/hit envelopes; an optional device
+adapter now reconstructs typed sound writes from the immutable board event stream and
+queues the frames through pygame when a mixer device is available. A dummy-device
+smoke run carried 120 real-ROM vblanks through that path (95,040 PCM samples). This
+preserves the established rule that audio failure must never prevent visual play.
+
 ## Visibility and determinism contract
 
 Every subsystem must expose a small testable state surface:

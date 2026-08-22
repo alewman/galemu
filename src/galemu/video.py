@@ -27,6 +27,10 @@ MISSILE_SLOT = BULLET_SLOT_COUNT - 1
 BULLET_YELLOW: RGB = (0xEF, 0xEF, 0x00)
 BULLET_WHITE: RGB = (0xEF, 0xEF, 0xEF)
 BULLET_PIXELS: PixelRows = ((1, 1, 1, 1),)
+STARFIELD_GENERATOR_WIDTH = 512
+STARFIELD_GENERATOR_HEIGHT = 256
+STARFIELD_GENERATOR_STEPS = STARFIELD_GENERATOR_WIDTH * STARFIELD_GENERATOR_HEIGHT
+STARFIELD_STAR_COUNT = 252
 
 
 @dataclass(frozen=True)
@@ -53,6 +57,15 @@ class BulletDescriptor:
     y: int
     color: RGB
     pixels: PixelRows = BULLET_PIXELS
+
+
+@dataclass(frozen=True)
+class StarDescriptor:
+    """One visible Galaxian star in the native 256x256 raster coordinate system."""
+
+    x: int
+    y: int
+    color: int
 
 
 def decode_palette_entry(value: int) -> RGB:
@@ -156,6 +169,44 @@ def decode_bullet_descriptors(bullet_ram: bytes) -> tuple[BulletDescriptor, ...]
     )
 
 
+def build_starfield() -> tuple[StarDescriptor, ...]:
+    """Build the hardware's deterministic 17-bit LFSR star source table."""
+
+    generator = 0
+    stars: list[StarDescriptor] = []
+    for y in range(STARFIELD_GENERATOR_HEIGHT):
+        for x in range(STARFIELD_GENERATOR_WIDTH):
+            feedback = ((~generator >> 16) & 1) ^ ((generator >> 4) & 1)
+            generator = (generator << 1) | feedback
+            if ((~generator >> 16) & 1) and (generator & 0xFF) == 0xFF:
+                color = (~generator >> 8) & 0x3F
+                if color:
+                    stars.append(StarDescriptor(x=x, y=y, color=color))
+    if len(stars) != STARFIELD_STAR_COUNT:
+        raise RuntimeError(f"expected {STARFIELD_STAR_COUNT} stars, built {len(stars)}")
+    return tuple(stars)
+
+
+def scroll_starfield(
+    stars: tuple[StarDescriptor, ...],
+    scroll_position: int,
+) -> tuple[StarDescriptor, ...]:
+    """Apply Galaxian's scroll and twinkle gate, without display flips or cropping."""
+
+    if scroll_position < 0:
+        raise ValueError("starfield scroll position must be non-negative")
+    _validate_starfield(stars)
+    return tuple(
+        StarDescriptor(
+            x=((star.x + scroll_position) & 0x1FF) >> 1,
+            y=(star.y + ((scroll_position + star.x) >> 9)) & 0xFF,
+            color=star.color,
+        )
+        for star in stars
+        if _star_twinkling(star, scroll_position)
+    )
+
+
 def _validate_gfx_rom(gfx_rom: bytes) -> None:
     if len(gfx_rom) != GFX_ROM_SIZE:
         raise ValueError(f"expected a {GFX_ROM_SIZE}-byte graphics ROM, got {len(gfx_rom)} bytes")
@@ -191,6 +242,24 @@ def _validate_decoded_sprites(sprites: tuple[PixelRows, ...]) -> None:
         for sprite in sprites
     ):
         raise ValueError("decoded sprites must contain 64 16x16 rows of 2bpp pixel values")
+
+
+def _validate_starfield(stars: tuple[StarDescriptor, ...]) -> None:
+    if len(stars) != STARFIELD_STAR_COUNT:
+        raise ValueError(f"expected {STARFIELD_STAR_COUNT} source stars, got {len(stars)}")
+    if any(
+        not 0 <= star.x < STARFIELD_GENERATOR_WIDTH
+        or not 0 <= star.y < STARFIELD_GENERATOR_HEIGHT
+        or not 1 <= star.color <= 0x3F
+        for star in stars
+    ):
+        raise ValueError("source stars must have valid generator coordinates and nonzero colors")
+
+
+def _star_twinkling(star: StarDescriptor, scroll_position: int) -> bool:
+    x = ((star.x + scroll_position) & 0x1FF) >> 1
+    y = (star.y + ((scroll_position + star.x) >> 9)) & 0xFF
+    return bool((y & 1) ^ ((x >> 3) & 1))
 
 
 def _decode_image(gfx_rom: bytes, offset: int, width: int, height: int) -> PixelRows:

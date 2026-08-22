@@ -83,32 +83,28 @@ def decode_color(byte):
 ## Starfield
 
 Galaxian's signature scrolling background stars come from a 17-bit linear-feedback
-shift register (LFSR), precomputed once into a lookup table rather than reclocked
-live every frame:
+shift register (LFSR). Build its fixed source positions once by advancing it through
+the hardware's 512×256 generator space, rather than reclocking it live every frame:
 
 ```python
-def build_star_table():
-    table = []
-    shiftreg = 0
-    for _ in range(131071):  # 2**17 - 1
-        enabled = (shiftreg & 0x1FE01) == 0x1FE00   # top 8 bits set, bit0 clear
-        color = (~shiftreg & 0x1F8) >> 3             # 6 bits -> 0-63 star color index
-        table.append((color, enabled))
-        feedback = ((shiftreg >> 12) ^ (~shiftreg)) & 1
-        shiftreg = (shiftreg >> 1) | (feedback << 16)
-    return table
+generator = 0
+for y in range(256):
+  for x in range(512):
+    feedback = ((~generator >> 16) & 1) ^ ((generator >> 4) & 1)
+    generator = (generator << 1) | feedback
+    if ((~generator >> 16) & 1) and (generator & 0xff) == 0xff:
+      color = (~generator >> 8) & 0x3f
+      if color:
+        stars.append((x, y, color))
 ```
 
-Rendering: for each visible scanline `y`, read consecutive entries starting from a
-per-frame `origin` offset (`origin + y*512`, wrapping within the table). A star pixel
-is drawn only where both the table's `enabled` bit is set **and** a hardware
-"twinkle" gate `(y ^ (x >> 3)) & 1 == 1` holds — this gate is what makes the stars
-flicker/twinkle rather than appear static. Scrolling is achieved purely by advancing
-`origin` by one extra (or one fewer) step per frame; direction depends on flip-screen
-state. Star color comes from its own small separate palette (not the main 32-entry
-tile/sprite palette). The `0x7004` register simply gates whether this whole pass runs;
-when it turns on, reset `origin` to the current frame position so the pattern doesn't
-visibly jump.
+This produces 252 nonzero-color source stars. At scroll position `p`, each source
+`(source_x, source_y, color)` maps to
+`x = ((source_x + p) & 0x1ff) >> 1` and
+`y = (source_y + ((p + source_x) >> 9)) & 0xff`. Draw it only if
+`(y & 1) ^ ((x >> 3) & 1)` is true; that gate creates the twinkle. Star color comes
+from its own 64-entry palette, not the 32-entry tile/sprite PROM. The `0x7004`
+register gates the whole pass; board flips and viewport cropping belong to composition.
 
 A simplified but visually faithful recreation can precompute the same table, store a
 scroll offset, and increment it once per frame — this captures the actual "look" of

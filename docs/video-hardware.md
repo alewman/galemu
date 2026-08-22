@@ -26,13 +26,15 @@ native frame to the portrait rotation.
 tile_index_in_ram = row * 32 + col
 tile_code         = videoram[tile_index_in_ram]           # which 8x8 tile to draw
 color_group       = attributeram[col * 2 + 1] & 0x07      # 3 bits -> 0-7
+scroll_y          = attributeram[col * 2]                 # source Y offset for this column
 ```
 
 Critically, **color is selected per column, not per tile.** `attributeram` (the same
 physical RAM block as sprites, at `0x5800`-`0x583f`) holds one byte pair per column: an
-even-offset byte used for horizontal scroll (largely unused on plain Galaxian, more
-relevant to some derivatives) and an odd-offset byte whose low 3 bits pick one of 8
-color groups shared by every tile in that column. Tiles are 2 bits per pixel (4 shades,
+even-offset byte used for **per-column vertical scroll** and an odd-offset byte whose
+low 3 bits pick one of 8 color groups shared by every tile in that column. For output
+row $y$, column $x$ selects its tile pixel from source row
+$(y + 16 + \mathrm{scroll\_y}[x]) \bmod 256$. Tiles are 2 bits per pixel (4 shades,
 one of which is transparent/background), so 8 groups × 4 shades = 32 palette entries —
 exactly the size of the color PROM. This column-level coloring is why original Galaxian
 screenshots show flat-colored horizontal bands (e.g. a solid-color score/title strip) —
@@ -41,9 +43,8 @@ worth replicating faithfully rather than "fixing" it as if it were a bug.
 ## Sprites (`0x5840`-`0x585f`, 8 sprites × 4 bytes)
 
 ```
-byte 0: Y position (screen Y = 240 - byte0, with a 1-pixel-per-slot stagger for the
-        first few slots on real hardware — safe to ignore that stagger in a
-        recreation and just use 240 - byte0 uniformly)
+byte 0: Y position (screen Y = 240 - byte0; slots 0–2 instead compare against the
+  preceding scanline, so their effective Y is one pixel greater)
 byte 1: bits 0-5 = tile code (0-63, decoded from the same gfx ROMs as background tiles)
         bit 6    = horizontal flip
         bit 7    = vertical flip
@@ -134,7 +135,7 @@ one-pixel-high segment exactly as follows:
 ```
 source_y    = bulletram[offset + 1]
 source_x    = bulletram[offset + 3]
-raster_y    = 255 - source_y
+raster_y    = 255 - source_y  # slots 3–7; slots 0–2 use (256 - source_y) & 0xff
 raster_x    = 251 - source_x  # left edge after the hardware's four x decrements
 pixel_shape = ((1, 1, 1, 1),)
 ```
@@ -144,14 +145,19 @@ vertical streak seen by the player. The shell color is `(239, 239, 239)` and the
 missile color is `(239, 239, 0)`. Board flip handling and conversion to the final
 224-pixel visible viewport remain composition concerns, rather than descriptor decode.
 
+The board has a single shell counter and a single missile counter per scanline. When
+multiple shell entries match the same scanline, the highest-numbered matching shell
+entry replaces earlier ones; the missile is selected independently. This arbitration,
+and the first-three-slot one-scanline comparator offset, must be modeled before
+judging visual shot/enemy overlap against the ROM's collision decisions.
+
 ## Frame composition boundary
 
 The pure native-raster compositor draws black/enabled stars, transparent tiles, sprites,
 then bullets. Tile pen zero is transparent; sprites render from slot 7 down to slot 0 so
 lower-numbered slots retain line-buffer priority. It applies per-sprite flips followed by
-board X/Y flips, the 17-pixel sprite line-buffer edge clip, and clipping to the 256×224
-visible frame. Per-scanline shell/missile arbitration remains an explicit deferred
-approximation.
+board X/Y flips, the 17-pixel sprite line-buffer edge clip, per-scanline shell/missile
+arbitration, and clipping to the 256×224 visible frame.
 
 A real hardware limitation worth reproducing for authenticity (and because it's the
 actual reason the player can only have one shot in flight): there is only one Y-match

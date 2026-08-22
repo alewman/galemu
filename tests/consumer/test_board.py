@@ -94,6 +94,19 @@ def test_board_records_semantic_discrete_sound_events() -> None:
     ]
 
 
+def test_interactive_mode_can_skip_ram_traces_without_losing_device_events() -> None:
+    board = make_board()
+    board.trace_memory_writes = False
+
+    board.write_byte(0x4000, 1)
+    board.write_byte(0x5000, 2)
+    board.write_byte(0x5800, 3)
+    board.write_byte(0x6805, 1)
+
+    assert (board.work_ram[0], board.video_ram[0], board.object_ram[0]) == (1, 2, 3)
+    assert [(event.kind, event.value) for event in board.events] == [("sound_fire", 1)]
+
+
 def test_input_read_trace_is_deterministic_and_bounded() -> None:
     board = GalaxianBoard(bytes(range(256)) * 40, input_trace_limit=2)
     board.inputs.in0 = 0x12

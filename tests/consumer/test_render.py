@@ -78,6 +78,32 @@ def test_compose_frame_requires_a_star_palette_when_stars_are_present() -> None:
         compose_frame(make_indices(), ((0, 0, 0),) * 32, stars=(StarDescriptor(0, 0, 1),))
 
 
+def test_compose_frame_cached_tile_layer_preserves_star_occlusion() -> None:
+    palette = tuple((index, 0, 0) for index in range(32))
+    tilemap = tuple(
+        tuple(1 if (x, y) == (1, 1) else 0 for x in range(NATIVE_WIDTH))
+        for y in range(NATIVE_HEIGHT)
+    )
+    base_frame = tuple(
+        tuple(palette[index] if index & 0x03 else BLACK for index in row) for row in tilemap
+    )
+    transparency = tuple(tuple(not (index & 0x03) for index in row) for row in tilemap)
+    stars = (StarDescriptor(0, 0, 1), StarDescriptor(1, 1, 1))
+    star_palette = build_star_palette()
+
+    cached = compose_frame(
+        tilemap,
+        palette,
+        stars=stars,
+        star_palette=star_palette,
+        base_frame=base_frame,
+        tile_transparency=transparency,
+    )
+    uncached = compose_frame(tilemap, palette, stars=stars, star_palette=star_palette)
+
+    assert cached == uncached
+
+
 @pytest.mark.parametrize(
     ("indices", "palette", "message"),
     [

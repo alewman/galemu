@@ -102,6 +102,7 @@ class GalaxianBoard(Z80CPU):
         *,
         enable_vblank: bool = False,
         input_trace_limit: int = 0,
+        trace_memory_writes: bool = True,
     ) -> None:
         if len(program_rom) != 0x2800:
             raise ValueError(
@@ -119,6 +120,7 @@ class GalaxianBoard(Z80CPU):
         self.events: list[BoardEvent] = []
         self.input_read_events: list[BoardEvent] = []
         self.input_trace_limit = input_trace_limit
+        self.trace_memory_writes = trace_memory_writes
         self.instruction_count = 0
         self.t_states = 0
         self.irq_enabled = False
@@ -187,14 +189,17 @@ class GalaxianBoard(Z80CPU):
         value &= 0xFF
         if 0x4000 <= addr < 0x4800:
             self.work_ram[addr & 0x03FF] = value
-            self._record("work_ram", addr, value)
+            if self.trace_memory_writes:
+                self._record("work_ram", addr, value)
         elif 0x5000 <= addr < 0x5800:
             self.video_ram[addr & 0x03FF] = value
-            self._record("video_ram", addr, value)
+            if self.trace_memory_writes:
+                self._record("video_ram", addr, value)
         elif 0x5800 <= addr < 0x6000:
             offset = addr & 0x00FF
             self.object_ram[offset] = value
-            self._record(_object_ram_kind(offset), addr, value)
+            if self.trace_memory_writes:
+                self._record(_object_ram_kind(offset), addr, value)
         else:
             self._write_device(addr, value)
 

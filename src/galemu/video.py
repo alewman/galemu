@@ -134,21 +134,22 @@ def compose_tilemap(
     """Compose the visible 32x28 background into 32-entry palette indices.
 
     Tile color comes from the low three bits of each column's odd attribute-RAM
-    byte. The paired even byte is the hardware horizontal-scroll value; plain
-    Galaxian does not use it, so scroll remains an explicit later transform.
+    byte. The paired even byte is the hardware's per-column vertical scroll
+    offset, applied before selecting the source tile row.
     """
 
     _validate_tilemap_inputs(tile_ram, attribute_ram, tiles)
     rows: list[tuple[int, ...]] = []
-    first_visible_tile_row = VISIBLE_Y_START // TILE_HEIGHT
-    for tile_row in range(first_visible_tile_row, first_visible_tile_row + TILEMAP_VISIBLE_ROWS):
-        for pixel_y in range(TILE_HEIGHT):
-            row: list[int] = []
-            for column in range(TILEMAP_COLUMNS):
-                tile = tiles[tile_ram[tile_row * TILEMAP_COLUMNS + column]][pixel_y]
-                color_base = (attribute_ram[column * 2 + 1] & 0x07) * 4
-                row.extend(color_base + pixel for pixel in tile)
-            rows.append(tuple(row))
+    for visible_y in range(TILEMAP_VISIBLE_ROWS * TILE_HEIGHT):
+        source_y_base = visible_y + VISIBLE_Y_START
+        row: list[int] = []
+        for column in range(TILEMAP_COLUMNS):
+            source_y = (source_y_base + attribute_ram[column * 2]) & 0xFF
+            tile_row, pixel_y = divmod(source_y, TILE_HEIGHT)
+            tile = tiles[tile_ram[tile_row * TILEMAP_COLUMNS + column]][pixel_y]
+            color_base = (attribute_ram[column * 2 + 1] & 0x07) * 4
+            row.extend(color_base + pixel for pixel in tile)
+        rows.append(tuple(row))
     return tuple(rows)
 
 
@@ -165,36 +166,49 @@ def decode_sprite_descriptors(
     _validate_decoded_sprites(sprites)
     return tuple(
         SpriteDescriptor(
-            slot=offset // 4,
+            slot=slot,
             code=sprite_ram[offset + 1] & 0x3F,
             x=sprite_ram[offset + 3] + 1,
-            y=240 - sprite_ram[offset],
+            y=240 - (sprite_ram[offset] - (slot < 3)),
             color_group=sprite_ram[offset + 2] & 0x07,
             flip_x=bool(sprite_ram[offset + 1] & 0x40),
             flip_y=bool(sprite_ram[offset + 1] & 0x80),
             pixels=sprites[sprite_ram[offset + 1] & 0x3F],
         )
-        for offset in range(0, SPRITE_RAM_SIZE, 4)
+        for slot, offset in enumerate(range(0, SPRITE_RAM_SIZE, 4))
     )
 
 
 def decode_bullet_descriptors(bullet_ram: bytes) -> tuple[BulletDescriptor, ...]:
-    """Decode Galaxian's shells and missile into native raster coordinates."""
+    """Decode Galaxian's scanline-selected shells and missile into raster coordinates."""
 
     if len(bullet_ram) != BULLET_RAM_SIZE:
         raise ValueError(
             f"expected a {BULLET_RAM_SIZE}-byte bullet RAM, got {len(bullet_ram)} bytes"
         )
-    return tuple(
-        BulletDescriptor(
-            slot=offset // 4,
-            kind="missile" if offset // 4 == MISSILE_SLOT else "shell",
+    shells_by_y: dict[int, BulletDescriptor] = {}
+    for slot in range(MISSILE_SLOT):
+        offset = slot * 4
+        # Slots 0-2 compare against V-1; later matching slots replace earlier
+        # ones because the board exposes only one shell counter per scanline.
+        y = (256 - bullet_ram[offset + 1]) & 0xFF if slot < 3 else 255 - bullet_ram[offset + 1]
+        shells_by_y[y] = BulletDescriptor(
+            slot=slot,
+            kind="shell",
             x=251 - bullet_ram[offset + 3],
-            y=255 - bullet_ram[offset + 1],
-            color=BULLET_YELLOW if offset // 4 == MISSILE_SLOT else BULLET_WHITE,
+            y=y,
+            color=BULLET_WHITE,
         )
-        for offset in range(0, BULLET_RAM_SIZE, 4)
+
+    missile_offset = MISSILE_SLOT * 4
+    missile = BulletDescriptor(
+        slot=MISSILE_SLOT,
+        kind="missile",
+        x=251 - bullet_ram[missile_offset + 3],
+        y=255 - bullet_ram[missile_offset + 1],
+        color=BULLET_YELLOW,
     )
+    return (*shells_by_y.values(), missile)
 
 
 def build_starfield() -> tuple[StarDescriptor, ...]:

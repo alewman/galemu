@@ -32,6 +32,16 @@ def test_sprite_descriptors_decode_coordinates_bits_colors_and_pixels() -> None:
     assert descriptors[6].pixels[15][15] == 3
 
 
+def test_first_three_sprite_slots_apply_the_hardware_scanline_offset() -> None:
+    sprite_ram = bytearray(SPRITE_RAM_SIZE)
+    sprite_ram[0] = 0xC0
+
+    descriptors = decode_sprite_descriptors(bytes(sprite_ram), tuple(_blank_sprites()))
+
+    assert descriptors[0].y == 49
+    assert descriptors[3].y == 240
+
+
 def test_bullet_descriptors_use_native_raster_geometry_and_fixed_colors() -> None:
     bullet_ram = bytearray(BULLET_RAM_SIZE)
     bullet_ram[1] = 0xD0
@@ -41,14 +51,28 @@ def test_bullet_descriptors_use_native_raster_geometry_and_fixed_colors() -> Non
 
     descriptors = decode_bullet_descriptors(bytes(bullet_ram))
 
-    assert len(descriptors) == 8
-    assert descriptors[0].kind == "shell"
-    assert (descriptors[0].x, descriptors[0].y) == (235, 47)
-    assert descriptors[0].color == BULLET_WHITE
-    assert descriptors[0].pixels == ((1, 1, 1, 1),)
-    assert descriptors[7].kind == "missile"
-    assert (descriptors[7].x, descriptors[7].y) == (-3, 253)
-    assert descriptors[7].color == BULLET_YELLOW
+    assert len(descriptors) == 4
+    shell = next(descriptor for descriptor in descriptors if descriptor.slot == 0)
+    assert shell.kind == "shell"
+    assert (shell.x, shell.y) == (235, 48)
+    assert shell.color == BULLET_WHITE
+    assert shell.pixels == ((1, 1, 1, 1),)
+    missile = next(descriptor for descriptor in descriptors if descriptor.kind == "missile")
+    assert (missile.x, missile.y) == (-3, 253)
+    assert missile.color == BULLET_YELLOW
+
+
+def test_bullet_descriptors_keep_only_the_last_shell_matching_each_scanline() -> None:
+    bullet_ram = bytearray(BULLET_RAM_SIZE)
+    bullet_ram[1] = 0xD0
+    bullet_ram[3] = 0x10
+    bullet_ram[4 + 1] = 0xD0
+    bullet_ram[4 + 3] = 0x20
+
+    descriptors = decode_bullet_descriptors(bytes(bullet_ram))
+
+    shell = next(descriptor for descriptor in descriptors if descriptor.kind == "shell")
+    assert (shell.slot, shell.x, shell.y) == (1, 219, 48)
 
 
 @pytest.mark.parametrize("size", [0, SPRITE_RAM_SIZE - 1, SPRITE_RAM_SIZE + 1])

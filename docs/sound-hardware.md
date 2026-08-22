@@ -36,33 +36,40 @@ writing to a handful of latched registers.
 - A dedicated **FIRE** trigger — a short, sharp blip for the player's shot.
 - Coarse **volume** control (2 bits), not fine-grained.
 
-## Practical recommendation for a pygame recreation
+## Practical emulation model
 
-Emulating four real 555 astable/monostable circuits with exact RC time constants is
-not a productive use of effort for a "functional, not crazy" recreation, and it isn't
-what actually matters perceptually. Follow the same approach already proven on the
-pygame-pinball project in this workspace: **synthesize a small number of placeholder
-`.wav` files programmatically** (stdlib `wave`/`struct`, or `numpy` if available) that
-capture the *character* of each discrete event rather than its exact circuit output:
+The implementation follows the circuit's signal graph without attempting a
+transistor-level simulation:
 
-- `fire.wav` — a short (~30-60 ms), sharp, rising or high-pitched blip.
-- `hit.wav` — a short (~100-150 ms) noisy/percussive burst (filtered white noise or a
-  quick descending buzz reads as "explosion" well enough).
-- `drone_low.wav` / `drone_high.wav` (optional) — one or two short looping tones at
-  different pitches, swapped based on which resistor register was last written, to
-  approximate the rising background tension without modeling the oscillator circuit
-  directly.
+- `0x6004`-`0x6007` form a persistent four-bit resistor DAC. Its slow modulation
+  oscillator sweeps from approximately 5.7 Hz to 0.8 Hz.
+- FS1-FS3 gate three independently tuned, non-harmonic 555 pulse trains sharing that
+  sweep. Their approximate ranges are 121-239 Hz, 165-334 Hz, and 231-488 Hz.
+- The pitch latch preloads a 1.536 MHz divider. Counter bits 0, 2, and 3 are mixed as
+  square waves; `VOL1` and `VOL2` switch additional resistor branches rather than
+  acting as a scalar two-bit volume.
+- FIRE is a noise-modulated pulse train with an approximately 100 ms RC envelope.
+- HIT uses sampled 17-bit LFSR noise through a resonant approximation of the board's
+  roughly 168 Hz filter. Each positive noise pulse charges immediately and decays
+  through the 378 ms RC path; the HIT latch gates this already-shaped signal, giving
+  explosions an immediate attack rather than a slow fade-in. Its final channel gain is
+  deliberately much higher than an individual tone channel, reflecting the final
+  mixer's low HIT input resistance and compensating for the narrow low-frequency filter.
 
-Map the four register-driven behaviors (background pitch select, three tone-generator
-enables, HIT, FIRE) down to these few concrete trigger points in your game loop
-(alien-dies, player-shot-fired, formation-speed-increased) rather than trying to
-faithfully replicate the register interface itself — the interface is CPU-facing
-plumbing from the original hardware's perspective, not something a player perceives
-directly, and a true emulator only needs to reproduce it if it's actually executing
-the original Z80 sound-trigger code (see [build-approach.md](build-approach.md) for
-that distinction). As with the pinball project, make audio initialization failures
-non-fatal (catch `pygame.error` around `pygame.mixer.init()`) so the game still runs
-without sound in a headless/no-audio-device environment.
+Pygame receives four-frame PCM chunks from a bounded software FIFO. Playback starts
+only after both the playing and queued chunks are ready, maintaining one full chunk of
+scheduling margin. Every emulated catch-up frame advances synthesis, but audio never
+blocks or controls game time. If the sink falls far behind, stale complete frames are
+discarded rather than slowing the board. Audio initialization remains non-fatal.
+
+The mixer format is verified after initialization as **48 kHz, signed 16-bit, stereo**.
+The pure synthesizer remains mono, but the adapter duplicates every PCM sample into
+equal left and right values because the real Windows audio path did not audibly present
+pygame's mono mode. Pygame's default is commonly 44.1 kHz stereo; feeding an unexpanded
+mono buffer into that format makes each adjacent pair of samples one stereo frame,
+nearly halves playback duration, raises apparent pitch, creates regular FIFO gaps, and
+can skip short effects entirely. The adapter therefore reopens incompatible formats
+and performs explicit mono-to-stereo expansion.
 
 ## Deterministic synthesis boundary
 
@@ -70,6 +77,7 @@ The implementation uses a pure PCM16 approximation before touching pygame. At 48
 the exact $2{,}000/33$ Hz board frame rate produces exactly 792 samples per frame,
 avoiding accumulated fractional-frame drift. Immutable state carries the CPU-visible
 pitch, background/tone/volume latches, oscillator position, and active fire/hit
-envelopes. A frame consumes decoded semantic writes and returns updated state plus one
-fixed-size PCM buffer. This retains deterministic, ROM-free tests while deliberately
-leaving 555 RC transfer functions and intra-frame write timing out of scope.
+envelopes, divider state, filter state, and oscillator phases. A frame consumes decoded
+semantic writes and returns updated state plus one fixed-size PCM buffer. This retains
+deterministic, ROM-free tests while deliberately leaving exact component tolerances and
+intra-frame write timing out of scope.

@@ -30,13 +30,13 @@ def test_tilemap_uses_tile_codes_and_per_column_color_groups() -> None:
     assert palette_indices[223][255] == 31
 
 
-def test_tilemap_defers_plain_galaxian_horizontal_scroll() -> None:
+def test_tilemap_applies_plain_galaxian_per_column_vertical_scroll() -> None:
     tiles = _blank_tiles()
     tiles[1] = _tile_with_pixel(0, 0, 2)
     tile_ram = bytearray(TILEMAP_RAM_SIZE)
     attributes = bytearray(ATTRIBUTE_RAM_SIZE)
-    tile_ram[2 * 32] = 1
-    attributes[0] = 0x80
+    tile_ram[3 * 32] = 1
+    attributes[0] = 8
     attributes[1] = 0x06
 
     palette_indices = compose_tilemap(bytes(tile_ram), bytes(attributes), tuple(tiles))

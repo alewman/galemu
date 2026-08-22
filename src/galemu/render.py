@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from galemu.video import (
     RGB,
     TILE_HEIGHT,
@@ -47,6 +49,8 @@ def compose_frame(
     flip_x: bool = False,
     flip_y: bool = False,
     validate: bool = True,
+    base_frame: Sequence[Sequence[RGB]] | None = None,
+    tile_transparency: Sequence[Sequence[bool]] | None = None,
 ) -> RGBRows:
     """Compose a native RGB frame in Galaxian's verified display-layer order.
 
@@ -58,18 +62,35 @@ def compose_frame(
 
     if validate:
         _validate_tilemap(tilemap, palette)
+    if (base_frame is None) != (tile_transparency is None):
+        raise ValueError("base frame and tile transparency must be supplied together")
+    if base_frame is not None and (
+        len(base_frame) != NATIVE_HEIGHT
+        or any(len(row) != NATIVE_WIDTH for row in base_frame)
+        or len(tile_transparency) != NATIVE_HEIGHT
+        or any(len(row) != NATIVE_WIDTH for row in tile_transparency)
+    ):
+        raise ValueError("cached tile layers must match the native frame dimensions")
     if stars and len(star_palette) != 64:
         raise ValueError("stars require a 64-entry star palette")
 
-    frame = [[BLACK] * NATIVE_WIDTH for _ in range(NATIVE_HEIGHT)]
+    frame = (
+        [list(row) for row in base_frame]
+        if base_frame is not None
+        else [[BLACK] * NATIVE_WIDTH for _ in range(NATIVE_HEIGHT)]
+    )
     for star in stars:
         if not 0 <= star.color < len(star_palette):
             raise ValueError("star colors must be valid star-palette indices")
-        _put_pixel(frame, star.x, star.y, star_palette[star.color], flip_x, flip_y)
-    for y, row in enumerate(tilemap):
-        for x, index in enumerate(row):
-            if index & 0x03:
-                _put_pixel(frame, x, y, palette[index], flip_x, flip_y)
+        if tile_transparency is None or _tile_pixel_is_transparent(
+            tile_transparency, star.x, star.y
+        ):
+            _put_pixel(frame, star.x, star.y, star_palette[star.color], flip_x, flip_y)
+    if base_frame is None:
+        for y, row in enumerate(tilemap):
+            for x, index in enumerate(row):
+                if index & 0x03:
+                    _put_pixel(frame, x, y, palette[index], flip_x, flip_y)
     for sprite in sorted(sprites, key=lambda item: item.slot, reverse=True):
         _draw_sprite(frame, sprite, palette, flip_x, flip_y)
     for bullet in bullets:
@@ -127,6 +148,10 @@ def _sprite_pixel_is_visible(x: int, screen_flip_x: bool) -> bool:
     """Apply Galaxian's 17-pixel sprite line-buffer exclusion at one edge."""
 
     return x <= 238 if screen_flip_x else x >= 17
+
+
+def _tile_pixel_is_transparent(transparency: Sequence[Sequence[bool]], x: int, y: int) -> bool:
+    return 0 <= x < NATIVE_WIDTH and 0 <= y < NATIVE_HEIGHT and transparency[y][x]
 
 
 def _put_pixel(

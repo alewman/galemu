@@ -19,12 +19,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output", type=Path)
     parser.add_argument("--display", action="store_true", help="open the optional pygame display")
     parser.add_argument("--scale", type=int, default=3, help="integer native-raster display scale")
+    parser.add_argument(
+        "--record",
+        type=Path,
+        metavar="OUTPUT.mp4",
+        help="record the interactive display and synthesized sound through ffmpeg",
+    )
     args = parser.parse_args(argv)
 
     if args.instructions < 0:
         parser.error("--instructions must be non-negative")
     if args.scale < 1:
         parser.error("--scale must be at least one")
+    if args.record is not None and not args.display:
+        parser.error("--record requires --display")
 
     try:
         board = GalaxianBoard.from_rom_directory(args.rom_directory, enable_vblank=args.display)
@@ -35,7 +43,10 @@ def main(argv: list[str] | None = None) -> int:
 
         try:
             run_window(
-                board, FrameComposer.from_rom_directory(args.rom_directory), scale=args.scale
+                board,
+                FrameComposer.from_rom_directory(args.rom_directory),
+                scale=args.scale,
+                recording_path=args.record,
             )
         except RuntimeError as error:
             parser.error(str(error))

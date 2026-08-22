@@ -27,6 +27,26 @@ ROM binaries are deliberately excluded from this repository. Supply a legally ob
 verified parent set locally at `rom/galaxian/` to run the command-line host or the
 `rom`-marked evidence tests; those tests skip automatically when the dump is absent.
 
+## Interactive play and recording
+
+Launch the portrait pygame display with:
+
+```text
+python -m galemu --rom-directory rom/galaxian --display --scale 3
+```
+
+Add `--record OUTPUT.mp4` to capture a shareable H.264/AAC session:
+
+```text
+python -m galemu --rom-directory rom/galaxian --display --scale 3 --record demo.mp4
+```
+
+Recording requires `ffmpeg` on `PATH`. Close the window or press Escape to finalize the
+MP4. The recorder writes every emulated $60.606$ Hz frame and the corresponding pure
+48 kHz synthesized PCM, so temporary display-frame drops do not appear in the saved
+video. Output is the cabinet's 224×256 portrait image scaled with nearest-neighbor to
+672×768. ROM files and emulator traces are never embedded in the recording.
+
 ## Documents in this directory
 
 | File | Contents |

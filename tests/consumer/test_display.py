@@ -8,7 +8,14 @@ import pytest
 
 from galemu.board import BoardEvent, GalaxianBoard
 from galemu.devices import SoundEvent
-from galemu.display import FrameComposer, _frame_to_bytes, _sound_events
+from galemu.display import (
+    FRAME_DURATION,
+    FrameComposer,
+    _frame_to_bytes,
+    _frames_due,
+    _mono_to_stereo,
+    _sound_events,
+)
 from galemu.render import NATIVE_HEIGHT, NATIVE_WIDTH
 
 ROM_DIRECTORY = Path(__file__).parents[2] / "rom" / "galaxian"
@@ -48,6 +55,12 @@ def test_frame_to_bytes_is_native_row_major_rgb() -> None:
     assert pixels[final:] == bytes((NATIVE_WIDTH - 1, NATIVE_HEIGHT - 1, 0))
 
 
+def test_mono_pcm_is_duplicated_into_equal_stereo_channels() -> None:
+    mono = bytes((1, 0, 255, 255))
+
+    assert _mono_to_stereo(mono) == bytes((1, 0, 1, 0, 255, 255, 255, 255))
+
+
 def test_sound_events_select_only_reconstructable_semantic_writes() -> None:
     events = [
         BoardEvent(1, 0, 0, "video_ram", 0x5000, 0xFF),
@@ -59,6 +72,14 @@ def test_sound_events_select_only_reconstructable_semantic_writes() -> None:
         SoundEvent("sound_fire", 1),
         SoundEvent("sound_pitch", 0x4A),
     )
+
+
+def test_wall_clock_scheduler_catches_up_without_unbounded_spiral() -> None:
+    deadline = 10.0
+
+    assert _frames_due(deadline, deadline) == 1
+    assert _frames_due(deadline + FRAME_DURATION * 1.5, deadline) == 2
+    assert _frames_due(deadline + FRAME_DURATION * 20, deadline) == 4
 
 
 @pytest.mark.rom
@@ -85,9 +106,9 @@ def test_verified_rom_coin_and_start_reach_a_deterministic_gameplay_frame() -> N
         45_611_523,
     )
     assert board.inputs.as_tuple() == (0x00, 0x00, 0x04)
-    assert sum(pixel != (0, 0, 0) for row in frame for pixel in row) == 3_054
+    assert sum(pixel != (0, 0, 0) for row in frame for pixel in row) == 3_060
     assert sha256(_frame_to_bytes(frame)).hexdigest() == (
-        "2d9d4d879d41feedc08da346a265b879589d09c03da579a6c54a99ec5fbe6ad9"
+        "0cf568878a3547c1abd9ef86549f4c1444e63c23456f89d21a67fc129400ed40"
     )
 
 

@@ -26,7 +26,7 @@ is right.
 
 The verified instruction core has now been extracted and publicly released as the
 MIT-licensed [`z80-python`](https://pypi.org/project/z80-python/) package. Galemu pins
-`z80-python==0.1.3` and subclasses its public `z80_python.Z80CPU` host boundary. The
+`z80-python==0.3.0` and subclasses its public `z80_python.Z80CPU` host boundary. The
 board owns memory, devices, I/O, input state, timing, and reset policy; `step()`
 executes exactly one instruction and returns its documented T-state count.
 
@@ -35,11 +35,11 @@ transitions and ZEXDOC/ZEXALL under CPython and PyPy. Its validation evidence an
 scope are published with the package. Galemu deliberately does not retain a fork,
 vector corpus, or duplicate CPU test suite after consumer cutover.
 
-The boundary matters: version 0.1.3 is an instruction core, not a complete Z80
+The boundary matters: version 0.3.0 remains an instruction core, not a complete Z80
 machine. It provides public host-owned maskable and non-maskable interrupt lifecycle
-APIs, including NMI acceptance and HALT wakeup; Galemu uses the latter for its
-MAME-verified vblank NMI. The board still owns device scheduling and must never fake
-an interrupt by directly altering CPU registers.
+APIs, including NMI acceptance and HALT wakeup, plus processor inspection tooling;
+Galemu uses the lifecycle API for its MAME-verified vblank NMI. The board still owns
+device scheduling and must never fake an interrupt by directly altering CPU registers.
 
 See [machine-layer-plan.md](machine-layer-plan.md) for the observable, deterministic
 consumer milestones and the division of interactive and autonomous work.

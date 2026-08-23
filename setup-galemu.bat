@@ -11,7 +11,7 @@ if not exist "%PYTHON_EXE%" (
     )
 )
 
-"%PYTHON_EXE%" -c "from importlib.metadata import version; raise SystemExit(0 if version('z80-python') == '0.1.3' else 1)" >nul 2>&1
+"%PYTHON_EXE%" -c "from importlib.metadata import version; raise SystemExit(0 if version('z80-python') == '0.3.0' else 1)" >nul 2>&1
 if not errorlevel 1 exit /b 0
 
 echo Installing Galemu and its required display dependencies...
@@ -21,9 +21,9 @@ if errorlevel 1 (
     exit /b 1
 )
 
-"%PYTHON_EXE%" -c "from importlib.metadata import version; raise SystemExit(0 if version('z80-python') == '0.1.3' else 1)" >nul 2>&1
+"%PYTHON_EXE%" -c "from importlib.metadata import version; raise SystemExit(0 if version('z80-python') == '0.3.0' else 1)" >nul 2>&1
 if errorlevel 1 (
-    echo Galemu requires z80-python version 0.1.3, but it could not be installed.
+    echo Galemu requires z80-python version 0.3.0, but it could not be installed.
     exit /b 1
 )
 

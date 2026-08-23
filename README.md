@@ -38,7 +38,7 @@ python -m galemu --rom-directory rom/galaxian --display --scale 3
 
 On Windows, `run-galemu.bat` launches the same command when double-clicked.
 On its first launch, it creates `.venv` and installs the pinned dependencies, including
-`z80-python==0.1.3`; this prevents an unrelated system-wide Z80 package from being used.
+`z80-python==0.3.0`; this prevents an unrelated system-wide Z80 package from being used.
 
 ### Controls
 

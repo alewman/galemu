@@ -16,7 +16,7 @@ evidence before it changes behavior.
 
 ### M0: Consumer cutover
 
-- Pin Galemu to `z80-python==0.1.3` and import `z80_python.Z80CPU` at the board
+- Pin Galemu to `z80-python==0.3.0` and import `z80_python.Z80CPU` at the board
   boundary.
 - Remove the formerly embedded CPU implementation, its vector corpus, benchmarks,
   and CPU-only test suite in a dedicated deletion commit after clean-install
@@ -66,7 +66,7 @@ The verified parent board's vblank circuit generates an NMI once per frame, rath
 than a maskable interrupt. Its `0x7001` latch enables that flip-flop. M1 therefore
 traces boot safely without pretending to run a full frame loop.
 
-The reusable core now provides both interrupt lifecycles in `z80-python==0.1.3`. The
+The reusable core provides both interrupt lifecycles in `z80-python==0.3.0`. The
 Galaxian board requests an NMI through that public API; it must never synthesize one
 by mutating `PC`, `SP`, or flags behind the core's back.
 

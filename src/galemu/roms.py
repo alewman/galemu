@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from hashlib import sha1
 from pathlib import Path
+from zipfile import BadZipFile, ZipFile, ZipInfo
 from zlib import crc32
 
 
@@ -42,68 +43,134 @@ class RomValidationError(ValueError):
     """A supplied ROM file does not match Galemu's verified parent set."""
 
 
-def load_program_roms(rom_directory: Path) -> bytes:
+def load_program_roms(rom_source: Path) -> bytes:
     """Load the five verified program ROMs into their immutable 10 KiB image.
 
-    The caller owns the directory location. This function neither searches the host
-    filesystem nor silently accepts a similar Galaxian set: every file must match the
-    documented length, CRC32, and SHA-1 before its bytes are accepted.
+    ``rom_source`` may be an extracted directory or a MAME ZIP archive. This function
+    never extracts archive members and never silently accepts a similar Galaxian set:
+    every file must match the documented length, CRC32, and SHA-1.
     """
 
-    return _load_rom_region(rom_directory, PROGRAM_ROM_SPECS, PROGRAM_ROM_SIZE, "program ROM")
+    return _load_rom_region(rom_source, PROGRAM_ROM_SPECS, PROGRAM_ROM_SIZE, "program ROM")
 
 
-def load_graphics_rom(rom_directory: Path) -> bytes:
+def load_graphics_rom(rom_source: Path) -> bytes:
     """Load the verified 4 KiB graphics region used by both tiles and sprites."""
 
-    return _load_rom_region(rom_directory, GRAPHICS_ROM_SPECS, GRAPHICS_ROM_SIZE, "graphics ROM")
+    return _load_rom_region(rom_source, GRAPHICS_ROM_SPECS, GRAPHICS_ROM_SIZE, "graphics ROM")
 
 
-def load_palette_prom(rom_directory: Path) -> bytes:
+def load_palette_prom(rom_source: Path) -> bytes:
     """Load the verified 32-byte color PROM for the parent board's palette."""
 
-    path = rom_directory / PALETTE_PROM_SPEC.filename
-    try:
-        contents = path.read_bytes()
-    except FileNotFoundError as error:
-        raise RomValidationError(f"missing required palette PROM: {path}") from error
-    _validate_rom(path, contents, PALETTE_PROM_SPEC)
-    return contents
+    return _read_rom(rom_source, PALETTE_PROM_SPEC, "palette PROM")
 
 
 def _load_rom_region(
-    rom_directory: Path,
+    rom_source: Path,
     specs: tuple[RomSpec, ...],
     size: int,
     region_name: str,
 ) -> bytes:
     image = bytearray(size)
     for spec in specs:
-        path = rom_directory / spec.filename
-        try:
-            contents = path.read_bytes()
-        except FileNotFoundError as error:
-            raise RomValidationError(f"missing required {region_name}: {path}") from error
-
-        _validate_rom(path, contents, spec)
+        contents = _read_rom(rom_source, spec, region_name)
         image[spec.offset : spec.offset + spec.size] = contents
     return bytes(image)
 
 
-def _validate_rom(path: Path, contents: bytes, spec: RomSpec) -> None:
+def _read_rom(rom_source: Path, spec: RomSpec, region_name: str) -> bytes:
+    if rom_source.is_dir():
+        path = rom_source / spec.filename
+        try:
+            contents = path.read_bytes()
+        except OSError as error:
+            if isinstance(error, FileNotFoundError):
+                raise RomValidationError(f"missing required {region_name}: {path}") from error
+            raise RomValidationError(
+                f"could not read required {region_name} {path}: {error}"
+            ) from error
+        _validate_rom(str(path), contents, spec)
+        return contents
+
+    if not rom_source.exists():
+        raise RomValidationError(f"ROM source does not exist: {rom_source}")
+    if not rom_source.is_file():
+        raise RomValidationError(f"ROM source is neither a directory nor a ZIP file: {rom_source}")
+
+    try:
+        with ZipFile(rom_source) as archive:
+            member = _find_archive_member(archive, rom_source, spec, region_name)
+            try:
+                contents = archive.read(member)
+            except (BadZipFile, OSError, RuntimeError) as error:
+                raise RomValidationError(
+                    f"could not read {member.filename!r} from ROM archive {rom_source}: {error}"
+                ) from error
+    except BadZipFile as error:
+        raise RomValidationError(f"invalid ROM ZIP archive {rom_source}: {error}") from error
+    except OSError as error:
+        raise RomValidationError(f"could not open ROM ZIP archive {rom_source}: {error}") from error
+
+    _validate_rom(f"{rom_source}!{member.filename}", contents, spec)
+    return contents
+
+
+def _find_archive_member(
+    archive: ZipFile,
+    archive_path: Path,
+    spec: RomSpec,
+    region_name: str,
+) -> ZipInfo:
+    """Resolve one ROM by basename and identity, allowing nested and mixed-case ZIPs."""
+
+    candidates = [
+        member
+        for member in archive.infolist()
+        if not member.is_dir()
+        and member.filename.replace("\\", "/").rsplit("/", 1)[-1].casefold()
+        == spec.filename.casefold()
+    ]
+    if not candidates:
+        raise RomValidationError(
+            f"missing required {region_name}: {spec.filename} in archive {archive_path}"
+        )
+
+    identity_matches = [
+        member
+        for member in candidates
+        if member.file_size == spec.size and spec.crc32 == member.CRC
+    ]
+    if len(identity_matches) == 1:
+        return identity_matches[0]
+    if len(candidates) == 1:
+        return candidates[0]
+
+    names = ", ".join(sorted(member.filename for member in candidates))
+    if not identity_matches:
+        raise RomValidationError(
+            f"no copy of {spec.filename} in archive {archive_path} matches its expected "
+            f"size and CRC32; candidates: {names}"
+        )
+    raise RomValidationError(
+        f"archive {archive_path} contains multiple valid copies of {spec.filename}: {names}"
+    )
+
+
+def _validate_rom(label: str, contents: bytes, spec: RomSpec) -> None:
     if len(contents) != spec.size:
         raise RomValidationError(
-            f"{path.name}: expected {spec.size} bytes, found {len(contents)} bytes"
+            f"{label}: expected {spec.size} bytes, found {len(contents)} bytes"
         )
 
     actual_crc32 = crc32(contents)
     if actual_crc32 != spec.crc32:
         raise RomValidationError(
-            f"{path.name}: expected CRC32 {spec.crc32:08x}, found {actual_crc32:08x}"
+            f"{label}: expected CRC32 {spec.crc32:08x}, found {actual_crc32:08x}"
         )
 
     actual_sha1 = sha1(contents).hexdigest()
     if actual_sha1 != spec.sha1_hex:
         raise RomValidationError(
-            f"{path.name}: expected SHA-1 {spec.sha1_hex}, found {actual_sha1}"
+            f"{label}: expected SHA-1 {spec.sha1_hex}, found {actual_sha1}"
         )

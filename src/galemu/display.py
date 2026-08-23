@@ -65,17 +65,23 @@ class FrameComposer:
     _tile_transparency: list[list[bool]] | None = field(default=None, init=False, repr=False)
 
     @classmethod
-    def from_rom_directory(cls, rom_directory: Path) -> FrameComposer:
-        """Load and decode every non-program visual asset after manifest validation."""
+    def from_rom_source(cls, rom_source: Path) -> FrameComposer:
+        """Load and decode visual assets from a directory or ZIP after validation."""
 
-        graphics = load_graphics_rom(rom_directory)
+        graphics = load_graphics_rom(rom_source)
         return cls(
-            palette=decode_palette_prom(load_palette_prom(rom_directory)),
+            palette=decode_palette_prom(load_palette_prom(rom_source)),
             tiles=decode_tiles(graphics),
             sprites=decode_sprites(graphics),
             starfield=build_starfield(),
             star_palette=build_star_palette(),
         )
+
+    @classmethod
+    def from_rom_directory(cls, rom_directory: Path) -> FrameComposer:
+        """Compatibility alias for callers that supply an extracted ROM directory."""
+
+        return cls.from_rom_source(rom_directory)
 
     def compose(self, board: GalaxianBoard) -> RGBRows:
         """Produce the current native RGB frame from one board state."""

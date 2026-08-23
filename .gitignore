@@ -21,5 +21,6 @@ tests/z80_test_vectors/
 # Arcade ROM dumps are required locally for ROM-marked tests but are never committed.
 rom/
 
-# Locally captured gameplay is derived from proprietary ROM content; keep it out of Git.
+# Locally captured gameplay and listening checks are derived artifacts; keep them out of Git.
 *.mp4
+*.wav

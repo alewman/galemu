@@ -13,8 +13,19 @@ from galemu.trace import serialize_run
 def main(argv: list[str] | None = None) -> int:
     """Write or print canonical evidence from a bounded headless ROM execution."""
 
-    parser = argparse.ArgumentParser(description="Run a deterministic headless Galaxian trace.")
-    parser.add_argument("--rom-directory", type=Path, required=True)
+    parser = argparse.ArgumentParser(
+        prog="galemu",
+        description="Run a deterministic headless Galaxian trace.",
+    )
+    parser.add_argument(
+        "--rom-path",
+        "--rom-directory",
+        dest="rom_path",
+        type=Path,
+        required=True,
+        metavar="PATH",
+        help="MAME galaxian.zip archive or directory containing the extracted parent set",
+    )
     parser.add_argument("--instructions", type=int, default=5_000)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--display", action="store_true", help="open the optional pygame display")
@@ -35,16 +46,20 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--record requires --display")
 
     try:
-        board = GalaxianBoard.from_rom_directory(args.rom_directory, enable_vblank=args.display)
+        board = GalaxianBoard.from_rom_source(args.rom_path, enable_vblank=args.display)
     except RomValidationError as error:
-        parser.error(f"invalid ROM directory: {error}")
+        parser.error(f"invalid ROM source: {error}")
     if args.display:
         from galemu.display import FrameComposer, run_window
 
         try:
+            composer = FrameComposer.from_rom_source(args.rom_path)
+        except RomValidationError as error:
+            parser.error(f"invalid ROM source: {error}")
+        try:
             run_window(
                 board,
-                FrameComposer.from_rom_directory(args.rom_directory),
+                composer,
                 scale=args.scale,
                 recording_path=args.record,
             )

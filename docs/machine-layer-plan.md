@@ -47,7 +47,7 @@ The trace format is data, not console text: immutable records with instruction n
 T-states, PC, kind, address, value, and decoded target. Tests compare the structured
 records directly.
 The current headless exporter writes canonical JSON without timestamps or random IDs:
-`python -m galemu --rom-directory rom/galaxian --instructions 5000 --output boot-trace.json`.
+`python -m galemu --rom-path rom/galaxian.zip --instructions 5000 --output boot-trace.json`.
 An optional bounded input-read diagnostic trace records the first requested reads without
 inflating the normal mapped-write evidence stream.
 

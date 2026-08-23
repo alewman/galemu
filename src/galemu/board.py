@@ -133,6 +133,22 @@ class GalaxianBoard(Z80CPU):
         self._next_vblank_t_states = VBLANK_START_T_STATES
 
     @classmethod
+    def from_rom_source(
+        cls,
+        rom_source: Path,
+        *,
+        enable_vblank: bool = False,
+        input_trace_limit: int = 0,
+    ) -> GalaxianBoard:
+        """Build a board from a directory or ZIP after manifest validation."""
+
+        return cls(
+            load_program_roms(rom_source),
+            enable_vblank=enable_vblank,
+            input_trace_limit=input_trace_limit,
+        )
+
+    @classmethod
     def from_rom_directory(
         cls,
         rom_directory: Path,
@@ -140,10 +156,10 @@ class GalaxianBoard(Z80CPU):
         enable_vblank: bool = False,
         input_trace_limit: int = 0,
     ) -> GalaxianBoard:
-        """Build a board only after every program ROM passes manifest validation."""
+        """Compatibility alias for callers that supply an extracted ROM directory."""
 
-        return cls(
-            load_program_roms(rom_directory),
+        return cls.from_rom_source(
+            rom_directory,
             enable_vblank=enable_vblank,
             input_trace_limit=input_trace_limit,
         )

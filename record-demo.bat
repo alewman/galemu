@@ -16,10 +16,13 @@ if errorlevel 1 (
     exit /b 1
 )
 
-"%PYTHON_EXE%" -m galemu --rom-directory "%~dp0rom\galaxian" --display --scale 3 --record "%~dp0demo.mp4"
+set "ROM_PATH=%~dp0rom\galaxian.zip"
+if not exist "%ROM_PATH%" set "ROM_PATH=%~dp0rom\galaxian"
+
+"%PYTHON_EXE%" -m galemu --rom-path "%ROM_PATH%" --display --scale 3 --record "%~dp0demo.mp4"
 if errorlevel 1 (
     echo.
-    echo The recording did not complete. Check that Python, pygame-ce, and the ROM files are installed.
+    echo The recording did not complete. Put galaxian.zip in the rom folder and check the message above.
     pause
 ) else (
     echo.

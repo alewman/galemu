@@ -11,7 +11,7 @@ development belong in that upstream package rather than in this board repository
 
 ## ROM identification (confirmed)
 
-The locally supplied reference dump in `rom/galaxian/` is a **byte-for-byte,
+The verified reference set is a **byte-for-byte,
 CRC32-verified match** for MAME's
 `galaxian` parent set:
 
@@ -24,27 +24,28 @@ Every fact in these docs is specific to *this* board. See [rom-manifest.md](rom-
 for the full file-by-file verification.
 
 ROM binaries are deliberately excluded from this repository. Supply a legally obtained,
-verified parent set locally at `rom/galaxian/` to run the command-line host or the
-`rom`-marked evidence tests; those tests skip automatically when the dump is absent.
+verified MAME archive at `rom/galaxian.zip` to run the emulator directly, or place an
+extracted set at `rom/galaxian/`. ROM-marked evidence tests use the extracted set and skip
+automatically when it is absent.
 
 ## Interactive play and recording
 
 Launch the portrait pygame display with:
 
 ```text
-python -m galemu --rom-directory rom/galaxian --display --scale 3
+python -m galemu --rom-path rom/galaxian.zip --display --scale 3
 ```
 
 Add `--record OUTPUT.mp4` to capture a shareable H.264/AAC session:
 
 ```text
-python -m galemu --rom-directory rom/galaxian --display --scale 3 --record demo.mp4
+python -m galemu --rom-path rom/galaxian.zip --display --scale 3 --record demo.mp4
 ```
 
 From Windows Explorer, double-click `run-galemu.bat` to launch the emulator, or
 double-click `record-demo.bat` to launch it and save the recording as `demo.mp4` beside
-the batch file. The launchers create and use a project `.venv`, installing the pinned
-dependencies on first launch instead of relying on a possibly incompatible system Python.
+the batch file. The launchers prefer `rom/galaxian.zip`, fall back to `rom/galaxian/`,
+and create a project `.venv` with pinned dependencies on first launch.
 
 Recording requires `ffmpeg` on `PATH`. Close the window or press Escape to finalize the
 MP4. The recorder writes every emulated $60.606$ Hz frame and the corresponding pure

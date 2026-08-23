@@ -1,6 +1,7 @@
 # ROM Manifest
 
-All 8 files in `rom/galaxian/` verified against MAME's `galaxian` (Namco set 1) romset.
+All 8 files accepted from `galaxian.zip` or an extracted directory are verified against
+MAME's `galaxian` (Namco set 1) romset.
 Every CRC32 below was computed locally from the actual files and matches MAME's
 reference values exactly — this is a clean, complete, correctly-dumped set.
 

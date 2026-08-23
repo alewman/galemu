@@ -184,6 +184,33 @@ class GalaxianBoard(Z80CPU):
             return self._read_input(addr, self.inputs.in2)
         return 0xFF
 
+    def peek_byte(self, addr: int) -> int:
+        """Inspect mapped memory without producing device-read diagnostics.
+
+        Debuggers and disassemblers must use this method instead of ``read_byte``.
+        It returns the same current byte values while leaving events, counters,
+        interrupt requests, and device state unchanged.
+        """
+
+        addr &= 0xFFFF
+        if addr < 0x2800:
+            return self.program_rom[addr]
+        if addr < 0x4000:
+            return 0xFF
+        if 0x4000 <= addr < 0x4800:
+            return self.work_ram[addr & 0x03FF]
+        if 0x5000 <= addr < 0x5800:
+            return self.video_ram[addr & 0x03FF]
+        if 0x5800 <= addr < 0x6000:
+            return self.object_ram[addr & 0x00FF]
+        if 0x6000 <= addr < 0x6800:
+            return self.inputs.in0
+        if 0x6800 <= addr < 0x7000:
+            return self.inputs.in1
+        if 0x7000 <= addr < 0x7800:
+            return self.inputs.in2
+        return 0xFF
+
     def write_byte(self, addr: int, value: int) -> None:
         addr &= 0xFFFF
         value &= 0xFF

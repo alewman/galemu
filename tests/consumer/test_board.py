@@ -124,6 +124,25 @@ def test_input_read_trace_is_deterministic_and_bounded() -> None:
     ]
 
 
+def test_debugger_peek_covers_mapped_values_without_observable_side_effects() -> None:
+    board = GalaxianBoard(bytes(range(256)) * 40, input_trace_limit=8)
+    board.work_ram[1] = 0x11
+    board.video_ram[2] = 0x22
+    board.object_ram[3] = 0x33
+    board.inputs.in0, board.inputs.in1, board.inputs.in2 = 0x44, 0x55, 0x66
+    before = board.snapshot()
+
+    values = tuple(
+        board.peek_byte(address)
+        for address in (0x0001, 0x2800, 0x4401, 0x5402, 0x5903, 0x6000, 0x6800, 0x7000, 0xFFFF)
+    )
+
+    assert values == (0x01, 0xFF, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0xFF)
+    assert board.snapshot() == before
+    assert board.events == []
+    assert board.input_read_events == []
+
+
 def test_input_trace_limit_must_not_be_negative() -> None:
     try:
         GalaxianBoard(bytes(range(256)) * 40, input_trace_limit=-1)

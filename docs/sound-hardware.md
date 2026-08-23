@@ -31,9 +31,11 @@ writing to a handful of latched registers.
   — layered together these produce the game's various alien-movement/dive tones.
   There's no requirement to model them as three literally-separate oscillators in a
   recreation; the audible effect is close enough with one or two representative tones.
-- A dedicated **HIT** trigger — a short noisy/percussive burst for destroying an alien
-  or losing a life.
-- A dedicated **FIRE** trigger — a short, sharp blip for the player's shot.
+- A dedicated **HIT** trigger — a loud noise burst for destroying an alien
+  or losing a life, with a long rumbling decay tail.
+- A dedicated **FIRE** trigger — the player's shot: a rising, raspy swoop that
+  sweeps up roughly an octave-plus and sizzles at its ceiling while the missile
+  flies.
 - Coarse **volume** control (2 bits), not fine-grained.
 
 ## Practical emulation model
@@ -48,13 +50,27 @@ transistor-level simulation:
 - The pitch latch preloads a 1.536 MHz divider. Counter bits 0, 2, and 3 are mixed as
   square waves; `VOL1` and `VOL2` switch additional resistor branches rather than
   acting as a scalar two-bit volume.
-- FIRE is a noise-modulated pulse train with an approximately 100 ms RC envelope.
-- HIT uses sampled 17-bit LFSR noise through a resonant approximation of the board's
-  roughly 168 Hz filter. Each positive noise pulse charges immediately and decays
-  through the 378 ms RC path; the HIT latch gates this already-shaped signal, giving
-  explosions an immediate attack rather than a slow fade-in. Its final channel gain is
-  deliberately much higher than an individual tone channel, reflecting the final
-  mixer's low HIT input resistance and compensating for the narrow low-frequency filter.
+- The board's noise line is a 17-bit XNOR-feedback LFSR sampled at the 2V line
+  (7,920 Hz). The all-ones register value is that feedback's lockup state, so the
+  register must never be seeded with it; the implementation resets it to zero.
+- FIRE follows the board's 555 VCO chain. Latching FIRE discharges the 2.2 kΩ/47 µF
+  control-voltage store (~103 ms), which raises the 555's frequency from roughly
+  2.4-2.8 kHz toward its ~6.5 kHz ceiling, while the sampled noise line keeps
+  frequency-modulating the control pin through a 10 kΩ/2.2 kΩ divider — that FM is
+  the shot's raspy sizzle. The output stage charges instantly through a diode and
+  decays through 100 kΩ/1 µF (~100 ms) after release while the pitch slides back
+  down. The final mixer couples this branch through a 0.01 µF series capacitor,
+  thinning the pulse train; near the sweep ceiling the 555's high pulse is shorter
+  than one 48 kHz sample, so synthesis integrates each sample's high-window coverage
+  rather than point-sampling the square.
+- HIT wires the sampled noise line as the *switch* of the shaped store, with the 4 V
+  HIT latch (through a diode) as its charge source: while the latch is high, the
+  roughly 168 Hz resonant bandpass receives full-amplitude noise, and after release
+  the stored level decays through 172 kΩ/2.2 µF (~378 ms) so the explosion keeps
+  rumbling. Feeding the bandpass the noise waveform itself — never a rectified
+  envelope, which is DC that a bandpass rejects — is what makes the explosion loudly
+  audible. Its mixer gain stays well above an individual tone channel, reflecting the
+  final mixer's lowest-impedance HIT branch.
 
 Pygame receives four-frame PCM chunks from a bounded software FIFO. Playback starts
 only after both the playing and queued chunks are ready, maintaining one full chunk of

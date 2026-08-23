@@ -1,5 +1,6 @@
 """Tests for the deterministic, pure discrete-sound approximation."""
 
+from itertools import pairwise
 from math import sqrt
 from struct import unpack
 
@@ -10,6 +11,24 @@ from galemu.synth import (
     SoundState,
     synthesize_frame,
 )
+
+
+def _samples(pcm: bytes) -> tuple[int, ...]:
+    return unpack(f"<{SAMPLES_PER_FRAME}h", pcm)
+
+
+def _peak(pcm: bytes) -> int:
+    return max(abs(sample) for sample in _samples(pcm))
+
+
+def _rms(pcm: bytes) -> float:
+    samples = _samples(pcm)
+    return sqrt(sum(sample * sample for sample in samples) / len(samples))
+
+
+def _zero_crossings(pcm: bytes) -> int:
+    samples = _samples(pcm)
+    return sum(1 for previous, current in pairwise(samples) if (previous < 0) != (current < 0))
 
 
 def test_synthesizer_emits_exactly_one_integral_audio_frame() -> None:
@@ -51,16 +70,22 @@ def test_gameplay_tone_gate_restores_the_drone_when_volume_latches_are_clear() -
     assert pcm != b"\0" * len(pcm)
 
 
-def test_fire_follows_its_level_gate_and_releases_with_an_rc_envelope() -> None:
+def test_fire_sweeps_upward_while_held_and_fades_after_release() -> None:
     state, first_pcm = synthesize_frame(SoundState(), (SoundEvent("sound_fire", 1),))
-    held_state, second_pcm = synthesize_frame(state, ())
-    released_state, release_pcm = synthesize_frame(held_state, (SoundEvent("sound_fire", 0),))
+    late_pcm = first_pcm
+    for _ in range(17):
+        state, late_pcm = synthesize_frame(state, ())
+    state, release_pcm = synthesize_frame(state, (SoundEvent("sound_fire", 0),))
+    faded_pcm = release_pcm
+    for _ in range(30):
+        state, faded_pcm = synthesize_frame(state, ())
 
     assert first_pcm != b"\0" * len(first_pcm)
-    assert second_pcm != b"\0" * len(second_pcm)
     assert release_pcm != b"\0" * len(release_pcm)
-    assert held_state.fire_remaining > state.fire_remaining
-    assert released_state.fire_remaining < held_state.fire_remaining
+    # The 555 control voltage decays while FIRE is held, so the missile swoop
+    # must rise in frequency, then fade out over the ~100 ms release path.
+    assert _zero_crossings(late_pcm) > _zero_crossings(first_pcm) * 3 // 2
+    assert _peak(faded_pcm) < _peak(release_pcm) // 10
 
 
 def test_hit_and_fire_mix_deterministically_without_pcm_overflow() -> None:
@@ -75,10 +100,24 @@ def test_hit_and_fire_mix_deterministically_without_pcm_overflow() -> None:
     )
 
 
-def test_hit_noise_has_an_immediate_audible_attack() -> None:
-    state, pcm = synthesize_frame(SoundState(), (SoundEvent("sound_hit", 1),))
-    samples = unpack(f"<{SAMPLES_PER_FRAME}h", pcm)
+def test_hit_noise_is_loud_while_held_and_decays_after_release() -> None:
+    state, attack_pcm = synthesize_frame(SoundState(), (SoundEvent("sound_hit", 1),))
+    sustain_pcm = attack_pcm
+    for _ in range(5):
+        state, sustain_pcm = synthesize_frame(state, ())
+    state, release_pcm = synthesize_frame(state, (SoundEvent("sound_hit", 0),))
+    tail_pcm = release_pcm
+    for _ in range(11):
+        state, tail_pcm = synthesize_frame(state, ())
+    quiet_pcm = tail_pcm
+    for _ in range(60):
+        state, quiet_pcm = synthesize_frame(state, ())
 
-    assert max(abs(sample) for sample in samples[: SAMPLE_RATE // 100]) > 2_000
-    assert sqrt(sum(sample * sample for sample in samples) / len(samples)) > 5_000
-    assert state.hit_gate is True
+    assert _peak(attack_pcm) > 2_000
+    # The explosion is full-amplitude filtered noise while HIT is held — not
+    # just an attack transient — and must stay clearly audible.
+    assert _rms(sustain_pcm) > 4_000
+    # After release the stored level decays through the ~378 ms RC tail.
+    assert _rms(sustain_pcm) > _rms(tail_pcm) > _rms(quiet_pcm)
+    assert _rms(quiet_pcm) < 500
+    assert state.hit_gate is False

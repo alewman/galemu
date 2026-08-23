@@ -23,10 +23,11 @@ writing to a handful of latched registers.
 
 ## What this sounds like in practice
 
-- A continuous background **drone/oscillator** whose pitch is set by which of the
-  four `0x6004`-`0x6007` resistor values is currently selected — classically used to
-  make the pitch rise as gameplay intensifies (e.g. as aliens dive), rather than
-  playing a fixed note.
+- A continuous background **drone/oscillator** whose warble rate is set by which of the
+  four `0x6004`-`0x6007` resistor values are currently selected — classically used to
+  make the warble speed up as gameplay intensifies (e.g. as aliens dive), rather than
+  playing a fixed note. Each warble cycle is a *descending* pitch glide that snaps back
+  up: the modulation source is a sawtooth ramp, not a symmetric wobble.
 - Three additional 555-driven **tone generators** (FS1/FS2/FS3), enabled independently
   — layered together these produce the game's various alien-movement/dive tones.
   There's no requirement to model them as three literally-separate oscillators in a
@@ -43,13 +44,24 @@ writing to a handful of latched registers.
 The implementation follows the circuit's signal graph without attempting a
 transistor-level simulation:
 
-- `0x6004`-`0x6007` form a persistent four-bit resistor DAC. Its slow modulation
-  oscillator sweeps from approximately 5.7 Hz to 0.8 Hz.
-- FS1-FS3 gate three independently tuned, non-harmonic 555 pulse trains sharing that
-  sweep. Their approximate ranges are 121-239 Hz, 165-334 Hz, and 231-488 Hz.
+- `0x6004`-`0x6007` form a persistent four-bit resistor DAC (1 MΩ/470 kΩ/220 kΩ/100 kΩ
+  against a 15 kΩ bias to 4.4 V and 330 kΩ to ground). Its voltage sets the charge
+  current of a constant-current 555 (100 kΩ/1 µF), whose capacitor ramp — a rising
+  sawtooth between the 555 thresholds, from about 5.7 Hz (latch 0) down to 0.8 Hz
+  (latch 15) — is scaled by an op-amp stage into the control voltage (~1.31-3.69 V)
+  shared by all three tone generators.
+- FS1-FS3 gate three independently tuned 555 pulse trains driven by that shared
+  control voltage. Rising control voltage lengthens a 555's charge phase, so each LFO
+  cycle glides every tone *down* its logarithmic curve and snaps back up — the
+  signature descending warble. Their ranges are 121-239 Hz, 165-334 Hz, and
+  231-488 Hz, and the duty cycle widens from about 22% to 61% across the sweep
+  (built-in pulse-width motion). The three outputs mix through equal 10 kΩ branches
+  with a 0.1 µF node capacitor — a one-pole lowpass at roughly 478 Hz that mellows
+  the drone the way the real board does.
 - The pitch latch preloads a 1.536 MHz divider. Counter bits 0, 2, and 3 are mixed as
-  square waves; `VOL1` and `VOL2` switch additional resistor branches rather than
-  acting as a scalar two-bit volume.
+  square waves with conductance-proportional weights (bit 0 through 33 kΩ, bit 2
+  through 22 kΩ always); `VOL1` switches a 10 kΩ branch onto bit 2 and `VOL2` a 15 kΩ
+  branch onto bit 3, rather than acting as a scalar two-bit volume.
 - The board's noise line is a 17-bit XNOR-feedback LFSR sampled at the 2V line
   (7,920 Hz). The all-ones register value is that feedback's lockup state, so the
   register must never be seeded with it; the implementation resets it to zero.

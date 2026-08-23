@@ -70,6 +70,22 @@ def test_gameplay_tone_gate_restores_the_drone_when_volume_latches_are_clear() -
     assert pcm != b"\0" * len(pcm)
 
 
+def test_background_drone_glides_down_and_resets_each_lfo_cycle() -> None:
+    state, pcm = synthesize_frame(SoundState(), (SoundEvent("sound_tone_enable", 1, 0),))
+    crossings = []
+    for _ in range(13):
+        crossings.append(_zero_crossings(pcm))
+        state, pcm = synthesize_frame(state, ())
+
+    # At the default DAC latch the LFO ramp takes ~10.7 frames: the tone must
+    # glide down in frequency along the ramp and snap back up at the reset.
+    early = crossings[0] + crossings[1]
+    late = crossings[8] + crossings[9]
+    after_reset = crossings[11] + crossings[12]
+    assert early >= late + 4
+    assert after_reset >= late + 4
+
+
 def test_fire_sweeps_upward_while_held_and_fades_after_release() -> None:
     state, first_pcm = synthesize_frame(SoundState(), (SoundEvent("sound_fire", 1),))
     late_pcm = first_pcm

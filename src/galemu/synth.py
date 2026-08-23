@@ -12,13 +12,41 @@ SAMPLE_RATE = 48_000
 SAMPLES_PER_FRAME = 792
 PITCH_CLOCK = 1_536_000
 NOISE_CLOCK = 7_920
-FS_FREQUENCY_RANGES = ((121.0, 239.0), (165.0, 334.0), (231.0, 488.0))
 
 # Discrete-board voltages: latches drive TTL-level (4 V) signals into 5 V 555
 # stages, and every RCDISC5-style diode charge path loses about 0.5 V.
 TTL_HIGH = 4.0
 SUPPLY_555 = 5.0
 DIODE_PEAK = TTL_HIGH - 0.5
+
+# Background drone: the four 9M latches form a resistor DAC (1 M / 470 k /
+# 220 k / 100 k against a 15 k bias to 4.4 V and 330 k to ground) that sets
+# the charge current of a constant-current 555 (R21 100 kOhm, C15 1 uF). Its
+# capacitor ramp - a rising sawtooth between the 555 thresholds - is scaled
+# by the op-amp stage (x R33/(R31||R32||R33), offset -5*R33/R31) into the
+# shared control voltage of the three FS 555 tone generators. Rising control
+# voltage lengthens a 555's charge phase, so every LFO cycle glides each tone
+# DOWN its logarithmic curve and snaps back up: the descending warble.
+BG_DAC_BIT_SIEMENS = (1 / 1_000_000, 1 / 470_000, 1 / 220_000, 1 / 100_000)
+BG_DAC_BIAS_SIEMENS = 1 / 15_000
+BG_DAC_GROUND_SIEMENS = 1 / 330_000
+BG_DAC_BIAS_VOLTS = 4.4
+BG_LFO_JUNCTION_VOLTS = 0.7
+BG_LFO_CURRENT_OHMS = 100_000
+BG_LFO_RAMP_VOLTS = SUPPLY_555 / 3
+BG_LFO_CAPACITOR_FARADS = 1e-6
+BG_CONTROL_GAIN = 10_000 / (1 / (1 / 47_000 + 1 / 47_000 + 1 / 10_000))
+BG_CONTROL_FLOOR = BG_CONTROL_GAIN * SUPPLY_555 / 3 - SUPPLY_555 * 10_000 / 47_000
+BG_CONTROL_SPAN = BG_CONTROL_GAIN * SUPPLY_555 / 3
+# FS1/FS2/FS3 charge through (R1+R2)*C and discharge through R2*C*ln2:
+# 100k+470k, 100k+330k, 100k+220k, all with 0.01 uF.
+BG_TONE_CHARGE_RC = (5.7e-3, 4.3e-3, 3.2e-3)
+BG_TONE_DISCHARGE_SECONDS = (log(2) * 4.7e-3, log(2) * 3.3e-3, log(2) * 2.2e-3)
+BG_TONE_LEVEL = 3_400
+# The three tone outputs mix through equal 10 k branches with a 0.1 uF node
+# capacitor: a one-pole lowpass at 1/(2*pi*(10k/3)*0.1uF) ~ 478 Hz that
+# mellows the pulse trains the way the real board does.
+BG_MIX_LPF_ALPHA = 1 - exp(-2 * pi * 477.5 / SAMPLE_RATE)
 
 # FIRE: latching FIRE discharges the R47/C28 (2.2 kOhm * 47 uF, ~103 ms)
 # control-voltage store; the 555 at 9V (R44 10 kOhm, R45 22 kOhm, C27 0.01 uF)
@@ -64,6 +92,7 @@ class SoundState:
     noise_phase: float = 0.0
     lfo_phase: float = 0.0
     tone_phases: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    background_lowpass: float = 0.0
     pitch_phase: float = 0.0
     divider_count: int = 0
     fire_sweep: float = TTL_HIGH
@@ -85,6 +114,7 @@ def synthesize_frame(
     state = _apply_events(state, events)
     tone_phases = list(state.tone_phases)
     lfo_phase = state.lfo_phase
+    background_lowpass = state.background_lowpass
     pitch_phase = state.pitch_phase
     divider_count = state.divider_count
     noise_phase = state.noise_phase
@@ -99,21 +129,29 @@ def synthesize_frame(
     hit_bandpass = state.hit_bandpass
     samples: list[int] = []
 
-    latch = sum(int(enabled) << bit for bit, enabled in enumerate(state.background))
-    lfo_frequency = 5.7 - 4.9 * latch / 15
+    lfo_rate = _lfo_rate(state.background)
     fire_sweep_target = 0.0 if state.fire_gate else TTL_HIGH
 
     for _ in range(SAMPLES_PER_FRAME):
-        lfo_phase = (lfo_phase + lfo_frequency / SAMPLE_RATE) % 1.0
-        sweep = 1.0 - abs(2.0 * lfo_phase - 1.0)
+        # Background drone: the sawtooth ramp raises the shared control
+        # voltage, each tone glides down its 555 curve with widening duty,
+        # and the phase wrap is the hardware's instant capacitor reset.
+        lfo_phase = (lfo_phase + lfo_rate / SAMPLE_RATE) % 1.0
+        control = BG_CONTROL_FLOOR + BG_CONTROL_SPAN * lfo_phase
+        tone_log = log((SUPPLY_555 - control / 2) / (SUPPLY_555 - control))
+        tone_mix = 0.0
         sample = 0.0
 
         for channel, enabled in enumerate(state.tones):
-            low, high = FS_FREQUENCY_RANGES[channel]
-            frequency = low + (high - low) * sweep
-            tone_phases[channel] = (tone_phases[channel] + frequency / SAMPLE_RATE) % 1.0
+            charge_seconds = BG_TONE_CHARGE_RC[channel] * tone_log
+            period_seconds = charge_seconds + BG_TONE_DISCHARGE_SECONDS[channel]
+            tone_phases[channel] = (tone_phases[channel] + 1 / (period_seconds * SAMPLE_RATE)) % 1.0
             if enabled:
-                sample += 1_900 if tone_phases[channel] < 0.58 else -1_900
+                duty = charge_seconds / period_seconds
+                centered = 1.0 - duty if tone_phases[channel] < duty else -duty
+                tone_mix += BG_TONE_LEVEL * centered
+        background_lowpass += (tone_mix - background_lowpass) * BG_MIX_LPF_ALPHA
+        sample += background_lowpass
 
         if state.pitch != 0xFF:
             pitch_phase += PITCH_CLOCK / ((256 - state.pitch) * SAMPLE_RATE)
@@ -179,6 +217,7 @@ def synthesize_frame(
         noise_phase=noise_phase,
         lfo_phase=lfo_phase,
         tone_phases=tuple(tone_phases),  # type: ignore[arg-type]
+        background_lowpass=background_lowpass,
         pitch_phase=pitch_phase,
         divider_count=divider_count,
         fire_sweep=fire_sweep,
@@ -225,15 +264,33 @@ def _apply_events(state: SoundState, events: tuple[SoundEvent, ...]) -> SoundSta
 
 
 def _pitch_mixer(counter: int, volume: tuple[bool, bool]) -> float:
-    """Mix divider bits through the board's fixed and switched resistor branches."""
+    """Mix divider bits with conductance-proportional weights.
+
+    Bits 0 and 2 always reach the mixer through 33 k and 22 k; VOL1 switches a
+    10 k branch onto bit 2 and VOL2 a 15 k branch onto bit 3.
+    """
 
     signal = 1_000 if counter & 0x01 else -1_000
     signal += 1_500 if counter & 0x04 else -1_500
     if volume[0]:
-        signal += 2_700 if counter & 0x04 else -2_700
+        signal += 3_300 if counter & 0x04 else -3_300
     if volume[1]:
-        signal += 1_800 if counter & 0x08 else -1_800
+        signal += 2_200 if counter & 0x08 else -2_200
     return signal
+
+
+def _lfo_rate(background: tuple[bool, bool, bool, bool]) -> float:
+    """Convert the four DAC latches into the constant-current 555 ramp rate in Hz."""
+
+    source = BG_DAC_BIAS_VOLTS * BG_DAC_BIAS_SIEMENS
+    total = BG_DAC_BIAS_SIEMENS + BG_DAC_GROUND_SIEMENS
+    for conductance, enabled in zip(BG_DAC_BIT_SIEMENS, background, strict=True):
+        total += conductance
+        if enabled:
+            source += TTL_HIGH * conductance
+    dac_volts = source / total
+    ramp_amps = (SUPPLY_555 - dac_volts - BG_LFO_JUNCTION_VOLTS) / BG_LFO_CURRENT_OHMS
+    return ramp_amps / (BG_LFO_CAPACITOR_FARADS * BG_LFO_RAMP_VOLTS)
 
 
 def _advance_noise(seed: int) -> int:

@@ -55,3 +55,10 @@ the notice now satisfies the licence going forward.
 | Galaxian schematics (as recorded in MAME's comments) | facts | facts only |
 | ZEXDOC / ZEXALL | GPL-2.0-or-later | run as a program; never committed |
 | Namco Galaxian ROMs | Namco copyright | never shipped; player supplies |
+
+### Notices
+
+- 2026-12-03: `NOTICE.md` added with MAME's BSD-3-Clause notice, naming `galaxian.cpp`,
+  `galaxian_v.cpp` and `galaxian_a.cpp` and their copyright holders (header lines checked at
+  mame0285) and what each gave the code; this meets the audit's owed notice at repository
+  level. The per-file citation lines in `video.py`, `synth.py`, `board.py`/`devices.py` stay owed.

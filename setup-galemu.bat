@@ -6,7 +6,7 @@ if not exist "%PYTHON_EXE%" (
     echo Creating the Galemu Python environment...
     python -m venv "%~dp0.venv"
     if errorlevel 1 (
-        echo Could not create .venv. Install Python 3.12 or newer and try again.
+        echo Could not create .venv. Install Python 3.11 or newer and try again.
         exit /b 1
     )
 )

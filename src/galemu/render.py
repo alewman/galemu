@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import TypeAlias
 
 from galemu.video import (
     RGB,
@@ -19,7 +20,7 @@ from galemu.video import (
 
 NATIVE_WIDTH = TILEMAP_COLUMNS * TILE_WIDTH
 NATIVE_HEIGHT = TILEMAP_VISIBLE_ROWS * TILE_HEIGHT
-type RGBRows = tuple[tuple[RGB, ...], ...]
+RGBRows: TypeAlias = tuple[tuple[RGB, ...], ...]
 BLACK: RGB = (0, 0, 0)
 
 

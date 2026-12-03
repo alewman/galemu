@@ -29,7 +29,7 @@ that the standalone Z80 core works in a non-trivial host.
 
 ## Quick start
 
-Requires Python 3.12 or newer.
+Requires Python 3.11 or newer (CPython or PyPy).
 
 ```text
 git clone https://github.com/alewman/galemu.git

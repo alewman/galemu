@@ -4,10 +4,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, TypeAlias
 
-type RGB = tuple[int, int, int]
-type PixelRows = tuple[tuple[int, ...], ...]
+RGB: TypeAlias = tuple[int, int, int]
+PixelRows: TypeAlias = tuple[tuple[int, ...], ...]
 
 PALETTE_PROM_SIZE = 32
 GFX_ROM_SIZE = 0x1000

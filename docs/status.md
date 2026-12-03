@@ -12,12 +12,14 @@ sample (z80-wasm's own status).
 
 | Check | Command | Count | Commit, date |
 | --- | --- | --- | --- |
-| The suite, ROM-free (a fresh venv: z80-python 0.3.0 from PyPI, CPython 3.14.4) | `pytest -q` | 106 passed, 11 skipped (no parent set) | `8c16409` (the SPDX headers), 2026-12-02 |
+| The suite, ROM-free (a fresh venv: z80-python 0.3.0 from PyPI, CPython 3.14.4) | `pytest -q` | 106 passed, 11 skipped (no parent set) | `ea434a9` (the 3.11 floor), 2026-12-02 |
+| The suite, ROM-free (a fresh venv: z80-python 0.3.0 from PyPI, PyPy 3.11.15) | `PYPY_GC_NURSERY=1M pytest -q` | 106 passed, 11 skipped (no parent set) | `ea434a9`, 2026-12-02 |
+| Compiles on the floor | `pypy3.11 -m compileall src tests` | succeeds | `ea434a9`, 2026-12-02 |
 | The suite with the parent set (`rom/galaxian/`): ROM identities, deep boot, the first vblank NMI, multi-frame and controlled-input runs | `pytest -q` with the set supplied | the 11 tests skipped above | no count recorded; not re-measured since the last commit that touched the code (`fa5f935`, 2026-08-23) |
 | Sound against the discrete circuit (OBSERVED, by ear; a signal-level approximation, not a component-level model) | | "no known audible sound defects" (README) | `fa5f935`, 2026-08-23 |
 
-**Python floor.** `requires-python = ">=3.12"`, above the family floor of 3.11: the code uses
-PEP 695 `type` statements (`src/galemu/video.py` lines 9-10, `src/galemu/render.py` line 22),
-which PyPy 3.11 cannot compile (`pypy3.11 -m compileall src tests`, 2026-12-02). Lowering the
-floor needs those three aliases rewritten (`RGB: TypeAlias = ...`), a code change left for a
-later pass.
+**Python floor.** `requires-python = ">=3.11"`, the family floor (PyPy's newest, 3.11), since
+`ea434a9` (2026-12-02): the three PEP 695 `type` statements that held it at 3.12
+(`src/galemu/video.py` `RGB` and `PixelRows`, `src/galemu/render.py` `RGBRows`) are now
+`TypeAlias` assignments. CI runs on 3.11. `ruff format --check` reports one file
+(`src/galemu/roms.py`) it would reformat, before and after this change; CI does not run it.

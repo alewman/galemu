@@ -1,5 +1,9 @@
 # Galemu
 
+> **Lineage:** z80-python → **galemu** → z80-wasm (its Galaxian board, transcribed) · fixes start
+> in galemu and flow down by merges ·
+> [family charter](https://github.com/alewman/emulator-lineage/blob/main/docs/charter.md)
+
 A readable, deterministic Python emulator for the original 1979 Namco **Galaxian**
 arcade board.
 
@@ -82,6 +86,7 @@ Correctness is established at several independent boundaries:
 The CPU dependency is separately certified against 1,604,000 SingleStepTests transitions
 and both ZEXDOC and ZEXALL under CPython and PyPy. Galemu is the integration proof: the
 validated instruction core is driving a real 1979 arcade program and a complete host board.
+What was run, with counts and dates, is in [docs/status.md](docs/status.md).
 
 This project was developed with extensive AI assistance. AI output is not treated as
 evidence: executable checks, external ROM identities, deterministic traces, and observed

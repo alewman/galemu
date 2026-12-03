@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Pure M5 native-raster composition tests without pygame or ROM files."""
 
 from dataclasses import replace

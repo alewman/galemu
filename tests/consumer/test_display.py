@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Tests for the optional pygame adapter's pure board-facing boundaries."""
 
 from hashlib import sha256

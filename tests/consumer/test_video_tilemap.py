@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Unit tests for pure Galaxian tilemap composition."""
 
 import pytest

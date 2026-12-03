@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Consumer-boundary checks for the released Z80 instruction-core package."""
 
 from z80_python import Z80CPU

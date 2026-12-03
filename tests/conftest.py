@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Test-suite availability policy for locally supplied arcade ROM dumps."""
 
 from pathlib import Path

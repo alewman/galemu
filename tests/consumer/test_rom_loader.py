@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Tests for verified, deterministic Galaxian program-ROM loading."""
 
 from hashlib import sha1

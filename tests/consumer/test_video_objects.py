@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Unit tests for pure Galaxian sprite and bullet descriptor decoding."""
 
 import pytest

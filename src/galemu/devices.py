@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Pure input and discrete-sound routing for the Galaxian parent board."""
 
 from __future__ import annotations

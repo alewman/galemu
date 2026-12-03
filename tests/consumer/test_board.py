@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Deterministic headless-board tests for Galaxian's documented address map."""
 
 from galemu.board import GalaxianBoard

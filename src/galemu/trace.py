@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Canonical JSON evidence for deterministic Galaxian board execution."""
 
 from __future__ import annotations

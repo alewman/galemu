@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Pure Galaxian video-hardware transforms with no pygame dependency."""
 
 from __future__ import annotations

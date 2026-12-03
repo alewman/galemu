@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Validated loaders for the verified Galaxian ROM dump."""
 
 from __future__ import annotations

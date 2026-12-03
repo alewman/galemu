@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Deep headless boot evidence up to the real ROM's vblank-NMI enable write."""
 
 from pathlib import Path

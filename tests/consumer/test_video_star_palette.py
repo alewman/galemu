@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Tests for the discrete star-generator color resistor model."""
 
 from galemu.video import build_star_palette

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Pure input and sound-device routing tests for the Galaxian parent board."""
 
 import pytest

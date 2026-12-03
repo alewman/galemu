@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """FFmpeg-backed capture of deterministic Galemu video frames and synthesized audio."""
 
 from __future__ import annotations

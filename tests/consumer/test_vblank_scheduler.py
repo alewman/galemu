@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Deterministic board vblank scheduling through z80-python's public IRQ API."""
 
 from galemu.board import (

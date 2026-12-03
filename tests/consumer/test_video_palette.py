@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Unit tests for pure Galaxian palette-PROM decoding."""
 
 import pytest

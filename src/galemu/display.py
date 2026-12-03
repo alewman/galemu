@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Thin optional pygame presentation adapter over Galemu's pure frame transforms."""
 
 from __future__ import annotations

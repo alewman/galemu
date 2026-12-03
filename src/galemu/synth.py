@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Deterministic signal-level approximation of Galaxian's discrete sound board."""
 
 from __future__ import annotations

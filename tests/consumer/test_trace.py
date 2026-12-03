@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Tests for stable, data-first board trace and snapshot evidence."""
 
 from galemu.board import BoardEvent, GalaxianBoard

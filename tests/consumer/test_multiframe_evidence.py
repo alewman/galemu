@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Deterministic, multi-frame evidence from the verified parent ROM."""
 
 from pathlib import Path

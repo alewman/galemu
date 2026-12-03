@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Command-line entry point for deterministic, headless Galaxian traces."""
 
 from __future__ import annotations

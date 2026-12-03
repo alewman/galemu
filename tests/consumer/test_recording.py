@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Tests for deterministic recording transforms and FFmpeg output."""
 
 from pathlib import Path

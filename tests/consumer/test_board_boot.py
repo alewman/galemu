@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Golden, headless initialization trace for the verified Galaxian program ROMs."""
 
 from collections import Counter

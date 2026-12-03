@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Headless, deterministic Galaxian board model for the verified program ROMs."""
 
 from __future__ import annotations

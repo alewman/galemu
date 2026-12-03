@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Unit tests for the pure Galaxian LFSR starfield transform."""
 
 import pytest

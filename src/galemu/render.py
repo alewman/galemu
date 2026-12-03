@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Pure native-raster composition used by the future pygame presentation shell."""
 
 from __future__ import annotations

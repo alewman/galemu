@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Tests for the deterministic, pure discrete-sound approximation."""
 
 from itertools import pairwise
